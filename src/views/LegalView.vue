@@ -67,27 +67,94 @@
 
         <hr class="my-5">
 
-        <div>
+        <div id="privacy">
           <h1 class="mb-4 fw-bold">Privacy Policy</h1>
-          <p class="text-muted small mb-4 text-uppercase">Effective Date: April 3, 2026</p>
+          <p class="text-muted small mb-4 text-uppercase">Effective Date: December 9, 2026</p>
+
+          <p>
+            This Privacy Policy explains what information ctchickens.com ("the Site", "we") collects, the specific purposes we use it for, who it is shared with, and the choices you have. The Site is operated by Zachary Joseph Auclair.
+          </p>
 
           <section class="mb-5">
-            <h3>Data Collection and Usage</h3>
-            <p>We use Facebook Login to simplify authentication. When you log in, we collect your <strong>Public Profile Information</strong> (Name, Picture) and <strong>Email Address</strong>. We do not sell your data. Data is stored securely via Firebase (Google Cloud).</p>
+            <h3>1. Information We Collect and Why</h3>
+            <p>We only collect information needed to run the directory, classifieds and messaging features. Each category below lists exactly what we use it for.</p>
+
+            <h5 class="mt-4">Information from Facebook Login</h5>
+            <p>When you sign in with Facebook, we receive your <strong>name</strong>, <strong>profile picture</strong>, <strong>email address</strong> and a <strong>Facebook-issued user ID</strong>. We do not request your friends list, posts, pages, groups or any other Facebook data. We use this information to:</p>
+            <ul>
+              <li><strong>Create and secure your account</strong> — your Facebook user ID lets you sign in and links you to the listings, classifieds and messages you own.</li>
+              <li><strong>Identify you to other members</strong> — your name and profile picture are shown next to messages you send, on listings you own, and on ownership claims you submit. On classified ads only your first name and last initial are shown.</li>
+              <li><strong>Send you service emails</strong> — your email address is used to notify you about your account and activity: welcome emails, when your listing is approved or published, when a classified is approved, rejected or about to expire, when you receive a new message, and replies to support requests. We may also send occasional announcements about the Site to members; you can ask us to stop at any time.</li>
+              <li><strong>Prevent abuse</strong> — we use your account identity to enforce listing limits and to act on reports of spam or misconduct.</li>
+            </ul>
+            <p>We do <strong>not</strong> use Facebook data for advertising, we do not sell it, and we do not share it with data brokers.</p>
+
+            <h5 class="mt-4">Information you choose to provide</h5>
+            <ul>
+              <li><strong>Directory listings</strong> — farm or business name, town, description, breeds and products offered, photos, contact email and website. These are used to publish your listing in the public directory, so they are visible to anyone visiting the Site.</li>
+              <li><strong>Classified ads</strong> — title, description, category, location, price and photo. Used to display your ad publicly and for admin review before it goes live.</li>
+              <li><strong>Messages</strong> — the content of inquiries and conversations you send through the Site. Used to deliver your message to the recipient and to show your conversation history. Site administrators can view support conversations you start with us and messages that a participant reports for review, for the purpose of moderation and safety.</li>
+              <li><strong>Alternate notification email</strong> — if your Facebook account has no email (or you prefer another one), you may add a notification email. It is used only to send you the service emails described above.</li>
+            </ul>
+
+            <h5 class="mt-4">Information collected automatically</h5>
+            <ul>
+              <li><strong>Usage analytics</strong> — we use Google Analytics for Firebase to record pages viewed and actions such as contacting a breeder or sending an inquiry, along with standard device and browser information. Used to understand which features are used and to fix problems. It is not used for advertising.</li>
+              <li><strong>Security signals</strong> — we use Firebase App Check with Google reCAPTCHA Enterprise, which evaluates device and browser signals to confirm requests come from the real Site and not bots. Used only for fraud and abuse prevention.</li>
+              <li><strong>Push notification token</strong> — if you turn on browser notifications, we store a device token so we can alert you to new messages. Used only for message notifications; you can turn notifications off in your profile or browser settings.</li>
+              <li><strong>Account activity</strong> — the time of your last sign-in. Used for account security and to identify inactive accounts.</li>
+              <li><strong>Local browser storage</strong> — the Site stores a cached copy of the public directory and your notification preferences in your browser so pages load faster. This stays on your device.</li>
+            </ul>
+          </section>
+
+          <section class="mb-5">
+            <h3>2. Who We Share Information With</h3>
+            <p>We do not sell or rent personal information. We share it only as follows:</p>
+            <ul>
+              <li><strong>Other members and the public</strong> — the listing, classified and profile information described above as public, and your messages with the people you are messaging.</li>
+              <li><strong>Service providers</strong> who process data on our behalf to run the Site: Google Firebase / Google Cloud (hosting, database, file storage, sign-in, analytics, push notifications and App Check) and Resend (email delivery). They may only use the data to provide those services to us.</li>
+              <li><strong>Legal requirements</strong> — if required by law or to protect the safety of our members or the public.</li>
+            </ul>
+          </section>
+
+          <section class="mb-5">
+            <h3>3. How Long We Keep Information</h3>
+            <ul>
+              <li>Account information is kept while your account exists and is deleted when you request deletion.</li>
+              <li>Expired classified ads and their photos are removed automatically after they expire; unused listing photos are removed automatically.</li>
+              <li>Messages are kept so both participants can see their conversation history, until deletion is requested.</li>
+            </ul>
+          </section>
+
+          <section class="mb-5">
+            <h3>4. Security</h3>
+            <p>Data is stored on Google Cloud infrastructure via Firebase, transmitted over HTTPS, and protected by access rules that limit each user to their own private data.</p>
           </section>
 
           <section class="mb-5" id="data-deletion">
-            <h3>Data Deletion</h3>
-            <p>
-              To delete your data, remove the app via your Facebook "Apps and Websites" settings or email 
-              <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a>.
-            </p>
+            <h3>5. Your Choices and Data Deletion</h3>
+            <ul>
+              <li>You can edit your directory listing, and renew or remove your classified ads, at any time.</li>
+              <li>You can revoke the Site's access to your Facebook account in Facebook under Settings &rarr; Apps and Websites. This stops us from receiving further data from Facebook.</li>
+              <li>To delete your account and the data we hold about you, email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> or <a href="#" @click.prevent="contactSupport">message us</a> with the request. We will delete your account data, listings, classifieds and messages within 30 days and confirm when it is done.</li>
+              <li>To stop non-essential emails such as announcements, email us and we will remove you.</li>
+            </ul>
           </section>
 
           <section class="mb-5">
-            <h3>Contact</h3>
+            <h3>6. Children</h3>
+            <p>The Site is not directed to children under 13, and we do not knowingly collect information from them.</p>
+          </section>
+
+          <section class="mb-5">
+            <h3>7. Changes to This Policy</h3>
+            <p>If we change how we use your information, we will update this page and the effective date above.</p>
+          </section>
+
+          <section class="mb-5">
+            <h3>8. Contact</h3>
             <p>
-              Questions? Email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> or <a href="#" @click.prevent="contactSupport">message us</a>.
+              Questions about this policy or your data? Email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> or <a href="#" @click.prevent="contactSupport">message us</a>.
             </p>
           </section>
         </div>
