@@ -136,7 +136,7 @@
             <ul>
               <li>You can edit your directory listing, and renew or remove your classified ads, at any time.</li>
               <li>You can revoke the Site's access to your Facebook account in Facebook under Settings &rarr; Apps and Websites. This stops us from receiving further data from Facebook.</li>
-              <li>To delete your account and the data we hold about you, email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> or <a href="#" @click.prevent="contactSupport">message us</a> with the request. We will delete your account data, listings, classifieds and messages within 30 days and confirm when it is done.</li>
+              <li>To delete your account and the data we hold about you, sign in and <a href="#" @click.prevent="contactSupport">send us a support message</a> requesting deletion. If you can't sign in, email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> from the email address associated with your account; we may ask you to confirm your identity before deleting anything. We will delete your account data, listings, classifieds and messages within 30 days and confirm when it's done.</li>
               <li>To stop non-essential emails such as announcements, email us and we will remove you.</li>
             </ul>
           </section>
