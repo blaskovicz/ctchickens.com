@@ -7,6 +7,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import type { Breeder } from '../types';
 import BreederGallery from '../components/BreederGallery.vue';
 import VerifiedBadge from '../components/VerifiedBadge.vue';
+import FeaturedBadge from '../components/FeaturedBadge.vue';
 import FoundingBreederBadge from '../components/FoundingBreederBadge.vue';
 import ContactButton from '../components/ContactButton.vue';
 import BreederClassifiedsPreview from '../components/BreederClassifiedsPreview.vue';
@@ -205,6 +206,7 @@ const formatDate = (dateString: string) => {
               <h4 v-if="splitBreederName(breeder.name).person" class="text-white-50 fst-italic mb-3 font-serif fs-5">by {{ splitBreederName(breeder.name).person }}</h4>
               
               <div class="d-flex flex-wrap justify-content-center justify-content-md-start gap-2">
+                <FeaturedBadge :breeder-id="breeder.id" variant="white text-primary" />
                 <VerifiedBadge :verified="breeder.verified" />
                 <FoundingBreederBadge :count="breeder.founding_breeder" />
               </div>
