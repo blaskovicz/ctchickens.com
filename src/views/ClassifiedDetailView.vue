@@ -15,6 +15,7 @@ import type { Classified, DraftClassified } from '../types';
 import { TIER_LIMITS, CATEGORY_LABELS } from '../types';
 import { CLASSIFIED_RENEWAL_WINDOW_DAYS, CLASSIFIED_CLEANUP_AFTER_DAYS } from '../shared-config';
 import VerifiedBadge from '../components/VerifiedBadge.vue';
+import FeaturedBadge from '../components/FeaturedBadge.vue';
 import FoundingBreederBadge from '../components/FoundingBreederBadge.vue';
 
 const route = useRoute();
@@ -521,6 +522,7 @@ const activeData = computed(() => classified.value || draftClassified.value);
                     {{ farm.name }}
                   </router-link>
                   <div class="d-flex flex-wrap gap-2">
+                    <FeaturedBadge :breeder-id="farm.id" />
                     <VerifiedBadge :verified="farm.verified" />
                     <FoundingBreederBadge :count="farm.founding_breeder" />
                   </div>
