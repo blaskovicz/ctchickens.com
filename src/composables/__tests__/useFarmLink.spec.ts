@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { farmLink, openPlainFarmLink } from '../useFarmLink';
+import { farmLink, farmQrLink, openPlainFarmLink } from '../useFarmLink';
 
 const open = (url: string) => {
   window.history.replaceState(null, '', url);
@@ -18,6 +18,13 @@ describe('farm links', () => {
   it('opens a shared link on the farm page, keeping tracking parameters', () => {
     expect(open('/directory/casita-farms')).toBe('/#/directory/casita-farms');
     expect(open('/directory/casita-farms/?fbclid=abc')).toBe('/?fbclid=abc#/directory/casita-farms');
+  });
+
+  it('tags QR code links, and keeps the tags when they open', () => {
+    const link = farmQrLink({ name: 'Casita Farms' }, 'flyer');
+    expect(link).toBe('https://ctchickens.com/directory/casita-farms?utm_source=flyer&utm_medium=qr');
+    expect(open(link.replace('https://ctchickens.com', '')))
+      .toBe('/?utm_source=flyer&utm_medium=qr#/directory/casita-farms');
   });
 
   it('leaves every other address alone', () => {
