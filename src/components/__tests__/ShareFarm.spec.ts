@@ -108,6 +108,16 @@ describe('FarmFlyerView', () => {
     expect((await flyer(false)).find('.flyer-town').text()).not.toContain('Verified');
   });
 
+  it('goes compact sooner when there are pictures to make room for', async () => {
+    const extra = { tags: [], selling: 'Silkies, '.repeat(12) };
+    const isCompact = async (more: object) =>
+      (await mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, ...extra, ...more }))
+        .find('.flyer').classes().includes('flyer-compact');
+    expect(await isCompact({})).toBe(false);
+    expect(await isCompact({ images: ['/1.jpg'] })).toBe(true);
+    expect(await isCompact({ images: ['/1.jpg'], selling: 'Silkies' })).toBe(false);
+  });
+
   it('adds tear-off tabs only when asked', async () => {
     const w = await mountAt(FarmFlyerView, '/directory/casita-farms/flyer');
     expect(w.findAll('.flyer-tab')).toHaveLength(0);

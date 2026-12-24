@@ -24,13 +24,6 @@ const name = computed(() => splitBreederName(breeder.value?.name ?? ''));
 const tags = computed(() => dedupeTags(breeder.value?.tags).slice(0, MAX_TAGS));
 const selling = computed(() => (breeder.value?.selling ?? '').trim());
 const showTabs = ref(false);
-// A lot of text or tags, or the tear-off tabs, gets smaller type and QR code, so the pictures keep their room.
-const density = computed(() => {
-  const amount = selling.value.length + tags.value.length * 20;
-  if (showTabs.value || amount > 220) return 'flyer-compact';
-  return amount > 120 ? 'flyer-medium' : '';
-});
-
 // The logo sits between two farm photos. Without a logo, photos take its place.
 const broken = ref<string[]>([]);
 const pictures = computed(() => {
@@ -40,6 +33,14 @@ const pictures = computed(() => {
     .slice(0, MAX_PICTURES - logo.length);
   return [...photos.slice(0, 1), ...logo, ...photos.slice(1)].map(url => ({ url, isLogo: logo.includes(url) }));
 });
+
+// A lot of text or tags, or the tear-off tabs, gets smaller type and QR code, so the pictures keep their room.
+const density = computed(() => {
+  const amount = selling.value.length + tags.value.length * 20;
+  if (showTabs.value || amount > (pictures.value.length > 0 ? 80 : 220)) return 'flyer-compact';
+  return amount > 120 ? 'flyer-medium' : '';
+});
+
 const link = computed(() => (breeder.value ? farmLink(breeder.value) : ''));
 
 onMounted(() => {
