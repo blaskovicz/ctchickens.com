@@ -91,9 +91,16 @@ const router = createRouter({
       component: () => import('../views/VerifyEmailView.vue')
     }
   ],
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition;
+    }
+    // Picking a tag jumps to the results; clearing it leaves the page where it is.
+    if (to.name === 'directory' && to.query.tag) {
+      return { el: '#directory-results', top: 16 };
+    }
+    if (to.name === 'directory' && from.name === 'directory' && from.query.tag) {
+      return false;
     }
         if (to.hash) {
       return { el: to.hash, behavior: 'smooth' };
@@ -121,7 +128,12 @@ router.onError((error, to) => {
   }
 });
 
-router.afterEach((to) => {
+router.afterEach((to, from) => {
+  // Filtering the directory by tag only changes the query, so it isn't a new page view.
+  if (to.name === 'directory' && from.name === 'directory') {
+    if (to.query.tag) trackEvent('filter_by_tag', { tag: to.query.tag });
+    return;
+  }
   trackEvent('page_view', {
     page_path: to.fullPath,
     page_title: to.name?.toString() ?? to.path,

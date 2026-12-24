@@ -12,6 +12,7 @@ import FoundingBreederBadge from '../components/FoundingBreederBadge.vue';
 import ContactButton from '../components/ContactButton.vue';
 import BreederClassifiedsPreview from '../components/BreederClassifiedsPreview.vue';
 import MoreInfoButton from '../components/MoreInfoButton.vue';
+import TagList from '../components/TagList.vue';
 import VerifiedMemberLink from '../components/VerifiedMemberLink.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import { useBreederUtils, formatRelativeTime } from '../composables/useBreederUtils';
@@ -210,6 +211,8 @@ const formatDate = (dateString: string) => {
                 <VerifiedBadge :verified="breeder.verified" />
                 <FoundingBreederBadge :count="breeder.founding_breeder" />
               </div>
+
+              <TagList :tags="breeder.tags" on-dark class="mt-3 justify-content-center justify-content-md-start" />
 
               <!-- Admin Owner Chip -->
               <div v-if="isAdmin" class="mt-3 d-flex justify-content-center justify-content-md-start">

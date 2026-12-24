@@ -1,3 +1,38 @@
 .font-serif {
   font-family: Georgia, 'Times New Roman', Times, serif;
 }
+/* Member tags — shared by TagList, the directory's popular tags and the edit form */
+.tag-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #1e3a8a;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.tag-chip:hover,
+.tag-chip:focus-visible {
+  border-color: #1e3a8a;
+  color: #1e3a8a;
+}
+.tag-chip.active {
+  border-color: #1e3a8a;
+  background: #1e3a8a;
+  color: #fff;
+}
+.tag-chip-dark,
+.tag-chip-dark:hover,
+.tag-chip-dark:focus-visible {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.tag-chip-dark:hover,
+.tag-chip-dark:focus-visible {
+  background: rgba(255, 255, 255, 0.25);
+}

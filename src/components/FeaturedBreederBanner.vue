@@ -8,6 +8,7 @@ import ViewProfileButton from './ViewProfileButton.vue';
 import ContactButton from './ContactButton.vue';
 import VerifiedBadge from './VerifiedBadge.vue';
 import FoundingBreederBadge from './FoundingBreederBadge.vue';
+import TagList from './TagList.vue';
 
 const store = useStore();
 const router = useRouter();
@@ -73,6 +74,8 @@ const goToProfile = () => {
           <p class="subtext mb-0 text-white-50 small text-truncate-mobile">
             {{ subtext }}
           </p>
+
+          <TagList :tags="featured.tags" :max="5" on-dark class="mt-2 justify-content-center justify-content-md-start" />
         </div>
 
         <!-- Right: CTA -->
