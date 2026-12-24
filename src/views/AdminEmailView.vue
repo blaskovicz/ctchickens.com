@@ -9,7 +9,7 @@ import { formatDistanceToNow } from 'date-fns';
 import {
   useToast,
   BButton, BCard, BFormCheckbox, BFormSelect, BFormInput,
-  BFormTextarea, BSpinner, BBadge, BAlert
+  BFormTextarea, BSpinner, BBadge, BAlert, BModal
 } from 'bootstrap-vue-next';
 
 const store = useStore();
@@ -44,10 +44,12 @@ const allUsers = ref<UserRow[]>([]);
 const allFarms = ref<FarmRow[]>([]);
 const isLoading = ref(true);
 const isSending = ref(false);
+const showConfirm = ref(false);
 
 // --- Filters ---
 type FilterMode = 'both' | 'users' | 'farms';
 const filterMode = ref<FilterMode>('both');
+const search = ref('');
 
 // --- Selection ---
 const selectedIds = ref<Set<string>>(new Set());
@@ -93,11 +95,23 @@ const displayedRows = computed<Row[]>(() => {
   if (filterMode.value === 'farms' || filterMode.value === 'both') {
     rows.push(...allFarms.value);
   }
-  return rows;
+  const term = search.value.trim().toLowerCase();
+  if (!term) return rows;
+  return rows.filter(row => searchFields(row).some(f => f?.toLowerCase().includes(term)));
 });
+
+function searchFields(row: Row): (string | null)[] {
+  return row.kind === 'user'
+    ? [row.displayName, row.email, row.facebookEmail]
+    : [row.businessName, row.slug, row.ownerEmail, row.contactEmail];
+}
 
 function rowId(row: Row): string {
   return row.kind === 'user' ? `user:${row.uid}` : `farm:${row.slug}`;
+}
+
+function rowName(row: Row): string {
+  return row.kind === 'user' ? row.displayName : row.businessName;
 }
 
 function rowEmail(row: Row): string | null {
@@ -132,11 +146,17 @@ function toggleRow(row: Row) {
 
 const selectedCount = computed(() => selectedIds.value.size);
 
+// Everyone who will get the message, including people the filters are hiding.
+const selectedRows = computed<Row[]>(() =>
+  [...allUsers.value, ...allFarms.value].filter(r => selectedIds.value.has(rowId(r)))
+);
+
 const verifiedFarms = computed(() => allFarms.value.filter(f => f.isVerified));
 
 // Replaces the current selection, so exactly the verified farms get the message.
 function selectVerifiedFarms() {
   filterMode.value = 'farms';
+  search.value = '';
   selectedIds.value = new Set(verifiedFarms.value.map(rowId));
 }
 
@@ -357,8 +377,17 @@ const handleSend = async () => {
               </div>
             </template>
 
+            <BFormInput
+              v-model="search"
+              type="search"
+              size="sm"
+              class="mb-3"
+              placeholder="Search by name or email"
+              aria-label="Search recipients"
+            />
+
             <!-- Select all bar -->
-            <div class="d-flex align-items-center gap-3 px-1 pb-2 border-bottom">
+            <div class="d-flex flex-wrap align-items-center gap-3 px-1 pb-2 border-bottom">
               <BFormCheckbox
                 :modelValue="allDisplayedSelected"
                 @update:modelValue="toggleSelectAll"
@@ -383,7 +412,7 @@ const handleSend = async () => {
                 v-if="displayedRows.length === 0"
                 class="text-center py-4 text-muted"
               >
-                No recipients to show.
+                {{ search.trim() ? 'No matches.' : 'No recipients to show.' }}
               </div>
 
               <div
@@ -409,7 +438,7 @@ const handleSend = async () => {
                 <!-- Name / email -->
                 <div class="flex-grow-1 min-w-0">
                   <div class="fw-semibold text-truncate small">
-                    {{ row.kind === 'user' ? row.displayName : row.businessName }}
+                    {{ rowName(row) }}
                   </div>
                   <div class="text-truncate" style="font-size: 0.78rem;">
                     <template v-if="row.kind === 'user' && (row as UserRow).facebookEmail && (row as UserRow).facebookEmail !== (row as UserRow).email">
@@ -512,13 +541,38 @@ const handleSend = async () => {
                 {{ mismatchWarning }}
               </BAlert>
 
+              <!-- Who will get it -->
+              <div v-if="selectedRows.length > 0">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small fw-semibold">Sending to ({{ selectedRows.length }})</span>
+                  <button type="button" class="btn btn-link btn-sm p-0" @click="selectedIds = new Set()">Clear all</button>
+                </div>
+                <div class="selected-list d-flex flex-wrap gap-1 border rounded p-2">
+                  <span
+                    v-for="row in selectedRows"
+                    :key="rowId(row)"
+                    class="selected-chip badge text-bg-light border fw-normal d-inline-flex align-items-center gap-1"
+                    :title="rowEmail(row) || 'no email'"
+                  >
+                    <i class="bi" :class="row.kind === 'user' ? 'bi-person-circle text-secondary' : 'bi-house-door text-warning'"></i>
+                    <span class="text-truncate">{{ rowName(row) }}</span>
+                    <button
+                      type="button"
+                      class="btn-close selected-remove"
+                      :aria-label="`Remove ${rowName(row)}`"
+                      @click="toggleRow(row)"
+                    ></button>
+                  </span>
+                </div>
+              </div>
+
               <!-- Send button -->
               <div class="pt-1">
                 <BButton
                   variant="primary"
                   class="w-100"
                   :disabled="sendDisabled"
-                  @click="handleSend"
+                  @click="showConfirm = true"
                 >
                   <BSpinner v-if="isSending" small class="me-2" />
                   <i v-else class="bi bi-send me-2"></i>
@@ -541,6 +595,23 @@ const handleSend = async () => {
 
       </div>
     </div>
+
+    <BModal
+      v-model="showConfirm"
+      title="Send Message"
+      ok-title="Send"
+      cancel-title="Cancel"
+      :ok-disabled="sendDisabled"
+      @ok="handleSend"
+    >
+      <p>
+        You're about to send this by {{ postToChat ? 'email and site chat' : 'email' }}
+        to {{ selectedCount }} recipient{{ selectedCount === 1 ? '' : 's' }}:
+      </p>
+      <p class="fw-bold text-break small text-muted">{{ subject }}</p>
+      <p v-if="mismatchWarning" class="text-danger">{{ mismatchWarning }}</p>
+      <p class="mb-0">This can't be undone.</p>
+    </BModal>
   </div>
 </template>
 
@@ -548,6 +619,19 @@ const handleSend = async () => {
 .recipient-list {
   max-height: 65vh;
   overflow-y: auto;
+}
+.selected-list {
+  max-height: 10rem;
+  overflow-y: auto;
+}
+.selected-chip {
+  max-width: 100%;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.selected-remove {
+  flex-shrink: 0;
+  font-size: 0.6rem;
 }
 .recipient-row:hover {
   background-color: #f8f9fa;
