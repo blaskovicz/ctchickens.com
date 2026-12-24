@@ -45,8 +45,11 @@ async function confirmSend(w: Wrapper) {
   await flushPromises();
 }
 
+const checkbox = (w: Wrapper, text: string) =>
+  w.findAll('.form-check').find(c => c.text().includes(text))!.find('input');
+
 async function composeAnnouncement(w: Wrapper) {
-  await button(w, 'Select verified').trigger('click');
+  await checkbox(w, 'Verified farms').setValue(true);
   await w.find('select').setValue('announcement');
   await w.find('input[placeholder="Email subject line"]').setValue('Tags are here');
 }
@@ -59,7 +62,7 @@ describe('AdminEmailView — announcements to chat', () => {
 
   it('selects exactly the verified farms', async () => {
     const w = await mountView();
-    await button(w, 'Select verified (2)').trigger('click');
+    await checkbox(w, 'Verified farms (2)').setValue(true);
     expect(w.text()).toContain('2 selected');
   });
 
@@ -148,15 +151,20 @@ describe('AdminEmailView — recipient search', () => {
     await searchFor(w, 'plain');
     await rows(w)[0]!.trigger('click');
     await searchFor(w, 'no owner');
-    await w.findAll('.form-check').find(c => c.text().includes('Select all (1)'))!.find('input').setValue(true);
+    await checkbox(w, 'Select all (1)').setValue(true);
     expect(chips(w)).toEqual(['No Owner Farm', 'Plain Farm']);
   });
 
-  it('clears the search when selecting verified farms', async () => {
+  it('adds and removes the verified farms without touching other picks', async () => {
     const w = await mountView();
     await searchFor(w, 'plain');
-    await button(w, 'Select verified').trigger('click');
-    expect(w.findAll('.row-selected')).toHaveLength(2);
+    await rows(w)[0]!.trigger('click');
+    const verified = checkbox(w, 'Verified farms');
+    await verified.setValue(true);
+    expect(chips(w)).toEqual(['Verified Farm', 'No Owner Farm', 'Plain Farm']);
+    expect((verified.element as HTMLInputElement).checked).toBe(true);
+    await verified.setValue(false);
+    expect(chips(w)).toEqual(['Plain Farm']);
   });
 
   it('lists who is selected, and removes them from there', async () => {
