@@ -3,6 +3,9 @@ import HomeView from '../views/HomeView.vue';
 import DirectoryView from '../views/DirectoryView.vue';
 import ResourcesView from '../views/ResourcesView.vue';
 import { trackEvent } from '../firebase';
+import { openPlainFarmLink } from '../composables/useFarmLink';
+
+openPlainFarmLink();
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -44,6 +47,11 @@ const router = createRouter({
       path: '/directory/:slug',
       name: 'breeder-profile',
       component: () => import('../views/BreederProfileView.vue')
+    },
+    {
+      path: '/directory/:slug/flyer',
+      name: 'farm-flyer',
+      component: () => import('../views/FarmFlyerView.vue')
     },
     {
       path: '/directory/:slug/edit',

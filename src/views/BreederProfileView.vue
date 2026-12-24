@@ -13,6 +13,7 @@ import ContactButton from '../components/ContactButton.vue';
 import BreederClassifiedsPreview from '../components/BreederClassifiedsPreview.vue';
 import MoreInfoButton from '../components/MoreInfoButton.vue';
 import TagList from '../components/TagList.vue';
+import ShareFarmModal from '../components/ShareFarmModal.vue';
 import VerifiedMemberLink from '../components/VerifiedMemberLink.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import { useBreederUtils, formatRelativeTime } from '../composables/useBreederUtils';
@@ -28,6 +29,7 @@ const { contactSupport } = useSupport();
 const user = computed(() => store.getters.currentUser);
 const isAdmin = computed(() => store.getters.isAdmin);
 const hasPendingDraft = ref(false);
+const showShare = ref(false);
 const ownerProfile = ref<any>(null);
 
 const isVerified = (val: any) => {
@@ -175,6 +177,10 @@ const formatDate = (dateString: string) => {
     <div v-else-if="breeder" class="card shadow-web border-0 overflow-hidden profile-card">
       <!-- HERO HEADER -->
       <div class="profile-header p-4 text-white position-relative">
+        <BButton variant="light" size="sm" class="share-button fw-bold shadow-sm" @click="showShare = true">
+          <i class="bi bi-share-fill me-1"></i>Share
+        </BButton>
+        <ShareFarmModal v-model="showShare" :breeder="breeder" />
         <div class="profile-header-content position-relative z-1">
           <div class="d-flex flex-column flex-md-row align-items-center align-items-md-start gap-3 gap-md-4">
             <img 
@@ -454,6 +460,13 @@ const formatDate = (dateString: string) => {
   top: 0; left: 0; right: 0; bottom: 0;
   background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2v-4h4v-2h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2v-4h4v-2H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
   pointer-events: none;
+}
+
+.share-button {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 2;
 }
 
 .icon-circle {
