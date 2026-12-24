@@ -106,9 +106,12 @@ const messagesWithDividers = computed(() => messages.value.map((msg, index) => {
   return { msg, divider };
 }));
 
-const isClosedSupportThread = computed(() =>
-  activeThread.value?.type === 'support' && activeThread.value.status === 'closed'
-);
+// Threads opened by an announcement are stored as closed until the member replies, to
+// keep them out of the admin queue. They were never a ticket, so don't label them closed.
+const isClosedTicket = (thread: InquiryThread | null | undefined) =>
+  thread?.type === 'support' && thread.status === 'closed' && !thread.startedByAdmin;
+
+const isClosedSupportThread = computed(() => isClosedTicket(activeThread.value));
 
 const isUnclaimed = computed(() => {
   if (!activeThread.value || activeThread.value.type === 'support' || activeThread.value.type === 'peer') return false;
@@ -520,7 +523,7 @@ onUnmounted(() => {
               </div>
               <div class="d-flex align-items-center gap-1 mb-1">
                 <BBadge :variant="threadTypeVariant(thread)" pill style="font-size: 0.6rem;">{{ threadTypeLabel(thread) }}</BBadge>
-                <BBadge v-if="thread.type === 'support' && thread.status === 'closed'" variant="secondary" pill style="font-size: 0.6rem;">Closed</BBadge>
+                <BBadge v-if="isClosedTicket(thread)" variant="secondary" pill style="font-size: 0.6rem;">Closed</BBadge>
               </div>
               <div class="d-flex justify-content-between align-items-center">
                 <p class="mb-0 small text-muted text-truncate me-2">
@@ -590,7 +593,7 @@ onUnmounted(() => {
                 <BSpinner v-if="isTogglingThreadStatus" small />
                 <template v-else>{{ activeThread.status === 'closed' ? 'Reopen' : 'Close' }}</template>
               </BButton>
-              <BBadge v-if="activeThread?.type === 'support' && activeThread.status === 'closed'" pill variant="secondary" style="font-size: 0.65rem;">Closed</BBadge>
+              <BBadge v-if="isClosedSupportThread" pill variant="secondary" style="font-size: 0.65rem;">Closed</BBadge>
               <BBadge v-else-if="isPendingSupportThread || activeThread?.type === 'support'" pill variant="info" style="font-size: 0.65rem;">Support</BBadge>
               <BBadge v-else-if="activeThread?.type === 'peer'" pill variant="secondary" style="font-size: 0.65rem;">Direct</BBadge>
               <BBadge v-else pill variant="primary" style="font-size: 0.65rem;">Inquiry</BBadge>

@@ -5,6 +5,7 @@ import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { notifyMessageParticipants, sendPushAndPruneStaleTokens, checkTestPushRateLimit } from './pushHelpers';
 import { maybeReopenSupportThread } from './threadHelpers';
+import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -283,6 +284,9 @@ interface AdminSendEmailPayload {
   template: 'welcome' | 'claim-reminder' | 'verification-nudge' | 'announcement';
   subject: string;
   customBodyHtml?: string;
+  // Announcements only: also post customBodyText (Markdown) to each person's support chat.
+  alsoChat?: boolean;
+  customBodyText?: string;
 }
 
 export const adminSendEmail = onCall(
@@ -299,7 +303,7 @@ export const adminSendEmail = onCall(
       throw new HttpsError('permission-denied', 'Admin access required.');
     }
 
-    const { recipients, template, subject, customBodyHtml } = request.data as AdminSendEmailPayload;
+    const { recipients, template, subject, customBodyHtml, alsoChat, customBodyText } = request.data as AdminSendEmailPayload;
 
     if (!recipients || !Array.isArray(recipients) || recipients.length === 0) {
       throw new HttpsError('invalid-argument', 'recipients must be a non-empty array.');
@@ -311,8 +315,17 @@ export const adminSendEmail = onCall(
       throw new HttpsError('invalid-argument', 'subject is required.');
     }
 
+    const chatText = alsoChat && typeof customBodyText === 'string' ? customBodyText.trim() : '';
+    if (alsoChat && (template !== 'announcement' || !chatText)) {
+      throw new HttpsError('invalid-argument', 'Posting to chat needs an announcement with a message.');
+    }
+    const adminUid = request.auth.uid;
+    const adminName = (callerDoc.data()?.displayName as string) || 'Site Support';
+
     let sent = 0;
     let skipped = 0;
+    let chatted = 0;
+    const announcedTo = new Set<string>();
 
     const resend = new Resend(resendApiKey.value());
 
@@ -320,6 +333,8 @@ export const adminSendEmail = onCall(
       let email: string | undefined;
       let firstName = 'there';
       let businessName = '';
+      // The person's account, when there is one. Chat can only reach people with an account.
+      let account: { uid: string; name: string } | undefined;
 
       try {
         if (recipient.type === 'user') {
@@ -334,6 +349,7 @@ export const adminSendEmail = onCall(
           const displayName = (userData.displayName as string) || '';
           firstName = displayName.split(' ')[0] || 'there';
           businessName = displayName;
+          account = { uid: recipient.uid, name: displayName || 'User' };
         } else if (recipient.type === 'farm') {
           const farmDoc = await db.collection('directory_members').doc(recipient.slug).get();
           if (!farmDoc.exists) {
@@ -353,12 +369,54 @@ export const adminSendEmail = onCall(
               email = resolveEmail(ownerData) ?? undefined;
               const displayName = (ownerData.displayName as string) || '';
               firstName = displayName.split(' ')[0] || firstName;
+              account = { uid: ownerUid, name: displayName || 'User' };
             }
           }
           // Fall back to contactEmail if no owner email
           if (!email) {
             email = farmData.profile?.contactEmail as string | undefined;
           }
+        }
+
+        if (template === 'announcement') {
+          if (isRepeatRecipient(announcedTo, account?.uid, email)) {
+            console.log(`[adminSendEmail] Already sent this announcement to the same person`, recipient);
+            continue;
+          }
+
+          let emailed = false;
+          if (email) {
+            try {
+              await sendAnnouncementEmail(email, {
+                firstName,
+                businessName,
+                subject,
+                customBody: customBodyHtml || '',
+              }, resend);
+              emailed = true;
+            } catch (err) {
+              console.error(`[adminSendEmail] Announcement email failed`, { recipient, err });
+            }
+          }
+          if (emailed) sent++;
+          else skipped++;
+
+          if (chatText && account) {
+            try {
+              await postAnnouncementToSupportThread(db, {
+                recipientUid: account.uid,
+                recipientName: account.name,
+                adminUid,
+                adminName,
+                text: chatText,
+                emailed,
+              });
+              chatted++;
+            } catch (err) {
+              console.error(`[adminSendEmail] Announcement chat failed`, { recipient, err });
+            }
+          }
+          continue;
         }
 
         if (!email) {
@@ -375,13 +433,6 @@ export const adminSendEmail = onCall(
           await sendClaimReminderEmail(email, { firstName, businessName, slug: farmSlug }, resend);
         } else if (template === 'verification-nudge') {
           await sendVerificationNudgeEmail(email, { firstName, businessName, slug: farmSlug }, resend);
-        } else if (template === 'announcement') {
-          await sendAnnouncementEmail(email, {
-            firstName,
-            businessName,
-            subject,
-            customBody: customBodyHtml || '',
-          }, resend);
         }
 
         console.log(`[adminSendEmail] Sent ${template} to ${email}`);
@@ -392,7 +443,7 @@ export const adminSendEmail = onCall(
       }
     }
 
-    return { sent, skipped };
+    return { sent, skipped, chatted };
   }
 );
 
@@ -584,6 +635,9 @@ export const onInquiryThreadCreated = onDocumentCreated(
   async (event) => {
     const data = event.data?.data();
     if (!data) return;
+
+    // An announcement opened this thread; the emails below assume the member did.
+    if (data.startedByAdmin) return;
 
     const threadId = event.params.threadId;
     const type = data.type as string | undefined;

@@ -57,6 +57,7 @@ type TemplateName = 'welcome' | 'claim-reminder' | 'verification-nudge' | 'annou
 const chosenTemplate = ref<TemplateName>('');
 const subject = ref('');
 const customBody = ref('');
+const alsoChat = ref(false);
 
 const templateOptions = [
   { value: '', text: 'Select a template...' },
@@ -131,6 +132,21 @@ function toggleRow(row: Row) {
 
 const selectedCount = computed(() => selectedIds.value.size);
 
+const verifiedFarms = computed(() => allFarms.value.filter(f => f.isVerified));
+
+// Replaces the current selection, so exactly the verified farms get the message.
+function selectVerifiedFarms() {
+  filterMode.value = 'farms';
+  selectedIds.value = new Set(verifiedFarms.value.map(rowId));
+}
+
+const postToChat = computed(() => showCustomBody.value && alsoChat.value);
+
+// Chat needs an account, so unclaimed farms only get the email.
+const emailOnlyCount = computed(() =>
+  allFarms.value.filter(f => !f.ownerUid && selectedIds.value.has(rowId(f))).length
+);
+
 // --- Mismatch warning ---
 const mismatchWarning = computed<string | null>(() => {
   if (!chosenTemplate.value || selectedCount.value === 0) return null;
@@ -164,6 +180,7 @@ const mismatchWarning = computed<string | null>(() => {
 // --- Send disabled ---
 const sendDisabled = computed(() => {
   if (selectedCount.value === 0 || !chosenTemplate.value || !subject.value.trim()) return true;
+  if (postToChat.value && !customBody.value.trim()) return true;
   if (isSending.value) return true;
   return false;
 });
@@ -254,8 +271,10 @@ const handleSend = async () => {
         template: string;
         subject: string;
         customBodyHtml?: string;
+        alsoChat?: boolean;
+        customBodyText?: string;
       },
-      { sent: number; skipped: number }
+      { sent: number; skipped: number; chatted: number }
     >(functions, 'adminSendEmail');
 
     const result = await adminSendEmail({
@@ -263,12 +282,15 @@ const handleSend = async () => {
       template: chosenTemplate.value as string,
       subject: subject.value,
       customBodyHtml,
+      ...(postToChat.value ? { alsoChat: true, customBodyText: customBody.value.trim() } : {}),
     });
 
-    const { sent, skipped } = result.data;
+    const { sent, skipped, chatted } = result.data;
     create?.({
-      title: 'Emails sent',
-      body: `Sent ${sent}, skipped ${skipped}`,
+      title: postToChat.value ? 'Announcement sent' : 'Emails sent',
+      body: postToChat.value
+        ? `Emailed ${sent}, not emailed ${skipped}, posted to ${chatted} chat${chatted === 1 ? '' : 's'}`
+        : `Sent ${sent}, skipped ${skipped}`,
       variant: 'success',
     });
 
@@ -344,6 +366,15 @@ const handleSend = async () => {
               >
                 <span class="small text-muted">Select all ({{ displayedRows.length }})</span>
               </BFormCheckbox>
+              <BButton
+                variant="outline-success"
+                size="sm"
+                class="ms-auto"
+                :disabled="verifiedFarms.length === 0"
+                @click="selectVerifiedFarms"
+              >
+                <i class="bi bi-patch-check me-1"></i>Select verified ({{ verifiedFarms.length }})
+              </BButton>
             </div>
 
             <!-- Rows -->
@@ -452,13 +483,22 @@ const handleSend = async () => {
               <!-- Custom body (Announcement only) -->
               <div v-if="showCustomBody">
                 <label class="form-label small fw-semibold">
-                  Email body <span class="text-muted fw-normal">(Markdown supported)</span>
+                  Message <span class="text-muted fw-normal">(Markdown supported)</span>
                 </label>
                 <BFormTextarea
                   v-model="customBody"
                   rows="8"
                   placeholder="Write your announcement here..."
                 />
+                <BFormCheckbox v-model="alsoChat" class="mt-2">
+                  <span class="small">Also post to their site chat</span>
+                </BFormCheckbox>
+                <div v-if="postToChat" class="text-muted small mt-1">
+                  Posts the message, without the subject, in each person's Support chat. Any admin can answer replies.
+                  <template v-if="emailOnlyCount > 0">
+                    {{ emailOnlyCount }} selected farm{{ emailOnlyCount === 1 ? ' has' : 's have' }} no owner account and will only get the email.
+                  </template>
+                </div>
               </div>
 
               <!-- Mismatch warning -->

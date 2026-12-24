@@ -66,6 +66,8 @@ export interface Review {
     // Support tickets only; absent means open. Closed by an admin, reopened
     // automatically when the ticket owner sends another message.
     status?: 'open' | 'closed';
+    // Support threads an admin announcement opened, until the member replies.
+    startedByAdmin?: boolean;
     userUid: string;
     userName?: string;
     breederSlug: string;

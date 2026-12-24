@@ -92,7 +92,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 - `sweepUnreadThreadNotifications` — every 30 min: emails participants with unread messages that went quiet >2 hours ago
 
 **Callable functions:**
-- `adminSendEmail` — bulk email sender (admin only); supports welcome, claim-reminder, verification-nudge, announcement templates
+- `adminSendEmail` — bulk email sender (admin only); supports welcome, claim-reminder, verification-nudge, announcement templates; announcements can also be posted to each recipient's support thread (`alsoChat`)
 - `setLocalEmail` / `verifyLocalEmail` — HMAC-verified local notification email flow for users without a Facebook email
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing

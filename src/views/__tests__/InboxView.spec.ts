@@ -128,6 +128,15 @@ describe('InboxView — thread type/status visibility and admin close/reopen', (
     expect(wrapper.text()).toContain('Closed');
   });
 
+  it('does not label a thread closed when an announcement started it', async () => {
+    threadDocs = [{ ...supportThread, status: 'closed', startedByAdmin: true }];
+    const wrapper = await mountInbox(createMockStore({ isAdmin: false }), 'support_user-1');
+
+    expect(wrapper.text()).toContain('Support');
+    expect(wrapper.text()).not.toContain('Closed');
+    expect(wrapper.text()).not.toContain('This ticket is closed');
+  });
+
   it('shows a reopen-by-messaging banner in the conversation for a closed ticket, and not for an open one', async () => {
     threadDocs = [{ ...supportThread, status: 'closed' }];
     const closedWrapper = await mountInbox(createMockStore(), 'support_user-1');
