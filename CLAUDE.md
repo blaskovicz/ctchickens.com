@@ -107,6 +107,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 /directory             → DirectoryView
 /directory/:slug       → BreederProfileView
 /directory/:slug/edit  → BreederEditView
+/directory/:slug/flyer → FarmFlyerView (printable flyer with QR code)
 /get-listed/:slug?     → BreederSignupView
 /classified            → ClassifiedsView
 /classified/new        → NewClassifiedView

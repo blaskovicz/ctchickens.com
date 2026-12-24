@@ -154,7 +154,7 @@
 <template>
   <BApp>
     <BOrchestrator />
-    <nav class="navbar navbar-expand-lg navbar-light bg-light shadow-sm">
+    <nav class="d-print-none navbar navbar-expand-lg navbar-light bg-light shadow-sm">
       <div class="container">
         <router-link class="navbar-brand fw-bold d-flex align-items-center" to="/">
           <img src="/hen.png" alt="Logo" width="32" height="32" class="me-2">
@@ -304,7 +304,7 @@
       </div>
     </Transition>
 
-    <ClaimBanner />
+    <ClaimBanner class="d-print-none" />
 
     <router-view :key="$route.path" />
 
@@ -323,7 +323,7 @@
       <p class="mb-0">We're not responsible for the content of external websites.</p>
     </BModal>
 
-    <footer class="bg-dark text-light py-4 mt-3 mb-3">
+    <footer class="d-print-none bg-dark text-light py-4 mt-3 mb-3">
       <div class="container">
         <div class="row">
           <div class="col text-center">
