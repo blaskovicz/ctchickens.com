@@ -13,7 +13,7 @@ export const farmLink = (breeder: Pick<Breeder, 'name'>): string =>
   `${SITE_URL}/directory/${generateSlug(breeder.name)}`;
 
 /** The link inside a QR code. The utm tags let GA4 count scans, and where they came from. */
-export const farmQrLink = (breeder: Pick<Breeder, 'name'>, source: 'flyer' | 'share_dialog'): string =>
+export const farmQrLink = (breeder: Pick<Breeder, 'name'>, source: 'flyer' | 'flyer_tab' | 'share_dialog'): string =>
   `${farmLink(breeder)}?utm_source=${source}&utm_medium=qr`;
 
 /**

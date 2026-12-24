@@ -34,7 +34,7 @@ const copyLink = async () => {
 <template>
   <BModal v-model="show" :title="`Share ${splitBreederName(breeder.name).main}`" centered no-footer>
     <div class="text-center mb-3">
-      <div class="fw-bold fs-5 text-dark">Find me on our local marketplace:</div>
+      <div class="fw-bold fs-5 text-dark">Shop local! Find me here:</div>
       <FarmQrCode :url="farmQrLink(breeder, 'share_dialog')" class="share-qr" />
       <div class="text-muted">Scan to see what's available</div>
     </div>

@@ -44,7 +44,7 @@ describe('ShareFarmModal', () => {
     const w = await mountModal();
     expect(w.find('svg').attributes('aria-label')).toBe(`QR code for ${LINK}`);
     expect(w.findComponent(FarmQrCode).props('url')).toBe(`${LINK}?utm_source=share_dialog&utm_medium=qr`);
-    expect(w.text()).toContain('Find me on our local marketplace:');
+    expect(w.text()).toContain('Shop local! Find me here:');
     expect(w.find('a[href*="facebook.com"]').attributes('href')).toContain(encodeURIComponent(LINK));
     expect(w.findAll('a').some(a => a.attributes('href') === '/directory/casita-farms/flyer')).toBe(true);
   });
@@ -80,14 +80,60 @@ describe('FarmFlyerView', () => {
     expect(w.find('svg').attributes('aria-label')).toBe(`QR code for ${LINK}`);
   });
 
-  it('shows the Selling text only when there are no tags', async () => {
+  it('shows the Selling text and the tags, or whichever the farm has', async () => {
     const selling = 'Silkies and hatching eggs';
-    const flyer = (extra: object) =>
-      mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, selling, ...extra });
+    const flyer = async (extra: object) => {
+      const w = await mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, selling, ...extra });
+      return [w.find('.flyer-selling').exists(), w.find('.flyer-tags').exists()];
+    };
 
-    expect((await flyer({})).text()).not.toContain(selling);
-    expect((await flyer({ tags: [] })).find('.flyer-selling').text()).toBe(selling);
-    expect((await flyer({ tags: [], selling: '' })).find('.flyer-selling').exists()).toBe(false);
+    expect(await flyer({})).toEqual([true, true]);
+    expect(await flyer({ tags: [] })).toEqual([true, false]);
+    expect(await flyer({ selling: '' })).toEqual([false, true]);
+    expect(await flyer({ tags: [], selling: '' })).toEqual([false, false]);
+  });
+
+  it('prints a long Selling text in full, as markdown, in a compact layout', async () => {
+    const breeds = `${'Ameraucanas, '.repeat(30)}Silkies`;
+    const w = await mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, tags: [], selling: `${breeds} *check your spam folder*` });
+    expect(w.find('.flyer-selling').text()).toBe(`${breeds} check your spam folder`);
+    expect(w.find('.flyer-selling em').text()).toBe('check your spam folder');
+    expect(w.find('.flyer').classes()).toContain('flyer-compact');
+  });
+
+  it('marks verified farms only', async () => {
+    const flyer = (verified: boolean) =>
+      mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, verified });
+    expect((await flyer(true)).find('.flyer-town').text()).toContain('Verified');
+    expect((await flyer(false)).find('.flyer-town').text()).not.toContain('Verified');
+  });
+
+  it('adds tear-off tabs only when asked', async () => {
+    const w = await mountAt(FarmFlyerView, '/directory/casita-farms/flyer');
+    expect(w.findAll('.flyer-tab')).toHaveLength(0);
+
+    await w.find('input[type="checkbox"]').setValue(true);
+    const tabs = w.findAll('.flyer-tab');
+    expect(tabs).toHaveLength(8);
+    expect(tabs[0]!.text()).toContain('Casita Farms');
+    expect(tabs[0]!.text()).toContain('ctchickens.com');
+    expect(tabs[0]!.findComponent(FarmQrCode).props('url')).toBe(`${LINK}?utm_source=flyer_tab&utm_medium=qr`);
+  });
+
+  it('puts the logo between two photos, and skips pictures that fail to load', async () => {
+    const flyer = (extra: object) =>
+      mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, ...extra });
+    const srcs = (w: any) => w.findAll('.flyer-pictures img').map((i: any) => i.attributes('src'));
+    const images = ['/1.jpg', '/2.jpg', '/3.jpg', '/4.jpg'];
+
+    const w = await flyer({ logo: '/logo.jpg', images });
+    expect(srcs(w)).toEqual(['/1.jpg', '/logo.jpg', '/2.jpg']);
+    await w.find('img[src="/1.jpg"]').trigger('error');
+    expect(srcs(w)).toEqual(['/2.jpg', '/logo.jpg', '/3.jpg']);
+
+    expect(srcs(await flyer({ logo: null, images }))).toEqual(['/1.jpg', '/2.jpg', '/3.jpg']);
+    expect(srcs(await flyer({ logo: '/logo.jpg', images: [] }))).toEqual(['/logo.jpg']);
+    expect((await flyer({ logo: null })).find('.flyer-pictures').exists()).toBe(false);
   });
 
   it('prints', async () => {
