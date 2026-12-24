@@ -119,19 +119,16 @@ function rowEmail(row: Row): string | null {
 }
 
 // --- Select all / none ---
-const allDisplayedSelected = computed(() => {
-  return displayedRows.value.length > 0 &&
-    displayedRows.value.every(r => selectedIds.value.has(rowId(r)));
-});
+const isSelected = (row: Row) => selectedIds.value.has(rowId(row));
+const allSelected = (rows: Row[]) => rows.length > 0 && rows.every(isSelected);
+const partlySelected = (rows: Row[]) => rows.some(isSelected) && !allSelected(rows);
 
-function toggleSelectAll() {
-  if (allDisplayedSelected.value) {
-    displayedRows.value.forEach(r => selectedIds.value.delete(rowId(r)));
-  } else {
-    displayedRows.value.forEach(r => selectedIds.value.add(rowId(r)));
-  }
-  // Trigger reactivity
-  selectedIds.value = new Set(selectedIds.value);
+// Selects the rows, or deselects them if they are all selected. Other picks are kept.
+function toggleRows(rows: Row[]) {
+  const ids = new Set(selectedIds.value);
+  const deselect = allSelected(rows);
+  rows.forEach(r => deselect ? ids.delete(rowId(r)) : ids.add(rowId(r)));
+  selectedIds.value = ids;
 }
 
 function toggleRow(row: Row) {
@@ -152,13 +149,6 @@ const selectedRows = computed<Row[]>(() =>
 );
 
 const verifiedFarms = computed(() => allFarms.value.filter(f => f.isVerified));
-
-// Replaces the current selection, so exactly the verified farms get the message.
-function selectVerifiedFarms() {
-  filterMode.value = 'farms';
-  search.value = '';
-  selectedIds.value = new Set(verifiedFarms.value.map(rowId));
-}
 
 const postToChat = computed(() => showCustomBody.value && alsoChat.value);
 
@@ -389,21 +379,20 @@ const handleSend = async () => {
             <!-- Select all bar -->
             <div class="d-flex flex-wrap align-items-center gap-3 px-1 pb-2 border-bottom">
               <BFormCheckbox
-                :modelValue="allDisplayedSelected"
-                @update:modelValue="toggleSelectAll"
-                :indeterminate="selectedCount > 0 && !allDisplayedSelected"
+                :modelValue="allSelected(displayedRows)"
+                @update:modelValue="toggleRows(displayedRows)"
+                :indeterminate="partlySelected(displayedRows)"
               >
                 <span class="small text-muted">Select all ({{ displayedRows.length }})</span>
               </BFormCheckbox>
-              <BButton
-                variant="outline-success"
-                size="sm"
-                class="ms-auto"
+              <BFormCheckbox
+                :modelValue="allSelected(verifiedFarms)"
+                @update:modelValue="toggleRows(verifiedFarms)"
+                :indeterminate="partlySelected(verifiedFarms)"
                 :disabled="verifiedFarms.length === 0"
-                @click="selectVerifiedFarms"
               >
-                <i class="bi bi-patch-check me-1"></i>Select verified ({{ verifiedFarms.length }})
-              </BButton>
+                <span class="small text-muted">Verified farms ({{ verifiedFarms.length }})</span>
+              </BFormCheckbox>
             </div>
 
             <!-- Rows -->
