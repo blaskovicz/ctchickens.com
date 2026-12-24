@@ -12,6 +12,7 @@ export interface Review {
     name: string;
     location: string;
     selling: string;
+    tags?: string[];
     category: string;
     verified: boolean;
     founding_breeder?: number | null;

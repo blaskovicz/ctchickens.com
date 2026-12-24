@@ -6,6 +6,7 @@ import type { Breeder } from '../types';
 import BreederGallery from './BreederGallery.vue';
 import VerifiedBadge from './VerifiedBadge.vue';
 import FoundingBreederBadge from './FoundingBreederBadge.vue';
+import TagList from './TagList.vue';
 import ContactButton from './ContactButton.vue';
 import ViewProfileButton from './ViewProfileButton.vue';
 import VerifiedMemberLink from './VerifiedMemberLink.vue';
@@ -94,6 +95,7 @@ const goToProfile = () => {
               <span v-if="featured.selling">&nbsp;{{ featured.selling }}</span>
               <span v-else class="text-muted fst-italic">&nbsp;Inquire for more info</span>
             </p>
+            <TagList :tags="featured.tags" :max="5" class="mt-3" />
           </div>
 
           <div class="mb-4">

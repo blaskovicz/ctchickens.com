@@ -17,6 +17,7 @@ import type { User } from 'firebase/auth';
 import { generateSlug } from '../composables/useBreederUtils';
 import { useNotifications } from '../composables/useNotifications';
 import { TIER_LIMITS } from '../types';
+import { dedupeTags } from '../composables/useTags';
 
 const AUTH_TOAST_SUFFIX = 'Please try again. On Android, try disabling "Open links in Facebook" in Facebook app settings. If it keeps failing, clear your site data in browser settings or contact admin@ctchickens.com';
 
@@ -50,6 +51,7 @@ const mapMemberToBreeder = (member: FirestoreMember, id: string): Breeder => {
     name: member.profile?.businessName || id,
     location: member.profile.town,
     selling: member.offerings.description,
+    tags: dedupeTags(member.offerings.searchTags),
     category: member.profile.memberType,
     verified: member.account?.isVerified || false,
     founding_breeder: member.account?.foundingMember || null, 

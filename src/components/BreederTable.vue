@@ -1,7 +1,7 @@
 <script setup lang="ts">
-    import { ref, computed } from 'vue';
+    import { ref, computed, watch, nextTick } from 'vue';
     import { useStore } from 'vuex';
-    import { useRouter } from 'vue-router';
+    import { useRoute, useRouter } from 'vue-router';
     import type { Breeder } from '../types';
     import BreederGallery from './BreederGallery.vue';
     import VerifiedBadge from './VerifiedBadge.vue';
@@ -9,15 +9,42 @@
     import ContactButton from './ContactButton.vue';
     import ViewProfileButton from './ViewProfileButton.vue';
     import VerifiedMemberLink from './VerifiedMemberLink.vue';
+    import TagList from './TagList.vue';
     import { useBreederUtils } from '../composables/useBreederUtils';
+    import { hasTag, normalizeTag, summarizeTags } from '../composables/useTags';
     const store = useStore();
     const router = useRouter();
+    const route = useRoute();
     const { splitBreederName, generateSlug } = useBreederUtils();
     const filter = ref('');
     const selectedCategory = ref('');
     const showVerifiedOnly = ref(false);
     const breeders = computed(() => store.getters.allBreeders as Breeder[]);
     const loading = computed(() => breeders.value.length === 0);    
+
+    // The active tag lives in the URL (/directory?tag=duck) so tag links can be shared.
+    const POPULAR_TAG_COUNT = 12;
+    const activeTag = computed(() => {
+      const tag = route.query.tag;
+      return normalizeTag(Array.isArray(tag) ? tag[0] : tag);
+    });
+    const allTags = computed(() => summarizeTags(breeders.value));
+    const popularTags = computed(() => allTags.value.slice(0, POPULAR_TAG_COUNT));
+    const activeTagLabel = computed(() =>
+      allTags.value.find(t => t.key === activeTag.value)?.label ?? activeTag.value
+    );
+    // Tapping the active tag again clears it.
+    const tagLink = (key: string) =>
+      key === activeTag.value ? { path: '/directory' } : { path: '/directory', query: { tag: key } };
+
+    // On a shared tag link the page grows once listings load, so scroll again then.
+    const resultsEl = ref<HTMLElement | null>(null);
+    watch(loading, async (isLoading) => {
+      if (isLoading || !activeTag.value) return;
+      await nextTick();
+      resultsEl.value?.scrollIntoView?.();
+    });
+
     const sortBy = ref<keyof Breeder>('name');
     const sortDesc = ref(false);
     
@@ -69,13 +96,20 @@
         items = items.filter(b => b.verified);
       }
 
-      // 3. Filter by Text Search (Existing Logic)
+      // 3. Filter by Tag
+      if (activeTag.value) {
+        items = items.filter(b => hasTag(b, activeTag.value));
+      }
+
+      // 4. Filter by Text Search
       if (filter.value) {
         const searchTerm = filter.value.toLowerCase();
+        const tagTerm = normalizeTag(filter.value);
         items = items.filter(breeder => 
           breeder.name.toLowerCase().includes(searchTerm) ||
           breeder.location.toLowerCase().includes(searchTerm) ||
-          breeder.selling.toLowerCase().includes(searchTerm)
+          breeder.selling.toLowerCase().includes(searchTerm) ||
+          (tagTerm !== '' && (breeder.tags ?? []).some(t => normalizeTag(t).includes(tagTerm)))
         );
       }
 
@@ -121,7 +155,7 @@
     </script>
     
     <template>
-      <div class="row mt-5">
+      <div id="directory-results" ref="resultsEl" class="row mt-5">
         <div class="col-12">
           <h3 class="mb-3 text-center">All Listed Breeders & Suppliers</h3>
           
@@ -171,10 +205,24 @@
 
               </div>
 
+              <div v-if="popularTags.length > 0" class="popular-tags d-flex flex-wrap justify-content-center gap-2 mt-3" aria-label="Popular tags">
+                <router-link
+                  v-for="tag in popularTags"
+                  :key="tag.key"
+                  :to="tagLink(tag.key)"
+                  class="tag-chip"
+                  :class="{ active: tag.key === activeTag }"
+                >{{ tag.label }}</router-link>
+              </div>
+
               <div class="text-center mt-2 small text-muted">
                 <span v-if="loading">Loading...</span>
                 <span v-else>
                   Showing {{ filteredItems.length }} result{{ filteredItems.length !== 1 ? 's' : '' }}
+                  <template v-if="activeTag">
+                    tagged <strong>{{ activeTagLabel }}</strong>
+                    <router-link to="/directory" class="clear-tag ms-2">Clear tag</router-link>
+                  </template>
                 </span>
               </div>
 
@@ -272,6 +320,8 @@
                           <span v-else class="text-muted fst-italic">&nbsp;Inquire for more info</span>
                         </div>
 
+                        <TagList :tags="breeder.tags" :max="6" :active-tag="activeTag" class="mt-1" />
+
                         <div 
                           v-if="breeder.verified && ((breeder.images && breeder.images.length > 0) || breeder.logo)"
                           style="max-width: 85vw;"
@@ -308,7 +358,7 @@
             
             <div v-if="filteredItems.length === 0" class="text-center py-4 text-muted">
               <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-              No breeders match your search.
+              No members match your search.
             </div>
           </div>
           

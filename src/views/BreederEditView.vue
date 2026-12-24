@@ -6,6 +6,7 @@ import { db, storage, trackEvent } from '../firebase';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import ProfileImageEditor from '../components/ProfileImageEditor.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
+import { MAX_TAG_LENGTH, dedupeTags, normalizeTag, suggestTags, summarizeTags } from '../composables/useTags';
 import type { ProfileImageEditorExposed } from '../components/ProfileImageEditor.vue';
 import { 
   doc, getDoc, setDoc, deleteDoc, serverTimestamp, writeBatch,
@@ -42,6 +43,9 @@ const profileImageEditorRef = ref<ProfileImageEditorExposed | null>(null);
 
 // Local state for the tag input box
 const tagInput = ref('');
+const tagSuggestions = computed(() =>
+  suggestTags(summarizeTags(store.getters.allBreeders), tagInput.value, formData.value.offerings.searchTags)
+);
 const showDescriptionPreview = ref(false);
 
 const toggleLock = () => {
@@ -195,6 +199,8 @@ const handleDiscard = async () => {
 };
 
 onMounted(async () => {
+  // Suggestions come from tags other members already use
+  if (store.getters.allBreeders.length === 0) store.dispatch('fetchDirectory');
   try {
     // 1. Fetch the LIVE data
     const docRef = doc(db, 'directory_members', slug);
@@ -604,6 +610,8 @@ const handleSave = async (): Promise<boolean> => {
 
 const onFormSubmit = () => {
   if (!user.value) return;
+  // Don't lose a tag that was typed but not added yet
+  addTag();
   if (!isAdmin.value) {
     void handleSave();
     return;
@@ -616,13 +624,12 @@ const confirmPublishFromModal = async () => {
   if (ok) showPublishModal.value = false;
 };
 
-const addTag = () => {
-  const val = tagInput.value.trim();
-  if (val && !formData.value.offerings.searchTags.includes(val)) {
-    // Replace the array reference for proper reactivity
-    formData.value.offerings.searchTags = [...formData.value.offerings.searchTags, val];
-    tagInput.value = '';
-  }
+const addTag = (tag: string = tagInput.value) => {
+  tagInput.value = '';
+  const current = formData.value.offerings.searchTags;
+  if (!normalizeTag(tag) || current.some(t => normalizeTag(t) === normalizeTag(tag))) return;
+  // Replace the array reference for proper reactivity
+  formData.value.offerings.searchTags = [...current, ...dedupeTags([tag])];
 };
 
 const removeTag = (tag: string) => {
@@ -742,9 +749,18 @@ const removeTag = (tag: string) => {
               </div>
             </div>
             <div class="mb-4">
-              <label class="form-label">Search Tags (Press Enter)</label>
-              <BFormInput v-model="tagInput" @keydown.enter.prevent="addTag" placeholder="e.g. Silkies, Fresh Eggs" class="mb-2" :class="{'bg-diff-highlight': isDifferentFromLive('offerings', 'searchTags')}" :disabled="isAdmin && hasPendingDraft && isLocked" />
-              
+              <label class="form-label" for="tag-input">Tags</label>
+              <div class="form-text mt-0 mb-2">What should people find you for? Birds, eggs, feed, coops, services — anything goes.</div>
+              <div class="d-flex gap-2 mb-2">
+                <BFormInput id="tag-input" v-model="tagInput" @keydown.enter.prevent="addTag()" :maxlength="MAX_TAG_LENGTH" placeholder="e.g. duck, hatching eggs, feed" :class="{'bg-diff-highlight': isDifferentFromLive('offerings', 'searchTags')}" :disabled="isAdmin && hasPendingDraft && isLocked" />
+                <BButton variant="outline-primary" :disabled="!tagInput.trim()" @click="addTag()">Add</BButton>
+              </div>
+
+              <div v-if="tagSuggestions.length > 0 && !(isAdmin && hasPendingDraft && isLocked)" class="tag-suggestions d-flex flex-wrap align-items-center gap-2 mb-3">
+                <span class="small text-muted">{{ tagInput.trim() ? 'Matches:' : 'Popular:' }}</span>
+                <button v-for="tag in tagSuggestions" :key="tag.key" type="button" class="tag-chip" @click="addTag(tag.label)">+ {{ tag.label }}</button>
+              </div>
+
               <!-- Tag Difference Hint -->
               <div v-if="isDifferentFromLive('offerings', 'searchTags')" @click="revertToLive('offerings', 'searchTags')" class="current-value-hint mb-2 d-flex justify-content-between align-items-center px-2 py-1" :class="{'pe-none': isAdmin && hasPendingDraft && isLocked}">
                 <span><i class="bi bi-tags me-1"></i><strong>Original Live Tags:</strong> {{ (liveData?.offerings?.searchTags || []).join(', ') || '(none)' }}</span>

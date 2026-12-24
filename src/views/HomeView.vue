@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FeaturedBreederBanner from '../components/FeaturedBreederBanner.vue';
+import VerifiedTagSentence from '../components/VerifiedTagSentence.vue';
 import BreederPreview from '../components/BreederPreview.vue';
 import ClassifiedsPreview from '../components/ClassifiedsPreview.vue';
 import FeaturedPartnerBanner from '../components/FeaturedPartnerBanner.vue';
@@ -35,6 +36,7 @@ import HaveMoreQuestions from '../components/HaveMoreQuestions.vue';
           <h2 class="display-5 fw-bold text-dark">Verified Sellers</h2>
           <p class="lead mb-0">
             Trusted members of the community.
+            <VerifiedTagSentence />
           </p>
         </div>
         <div class="col-lg-3 text-center text-lg-end mt-4 mt-lg-0 d-lg-flex align-items-end justify-content-end">
