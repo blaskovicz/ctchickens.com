@@ -52,7 +52,7 @@ const print = () => {
           <img v-if="breeder.logo" :src="breeder.logo" :alt="`${name.main} logo`" class="flyer-photo" referrerpolicy="no-referrer" />
 
           <div class="flyer-details">
-            <h1 class="flyer-name" :class="{ 'flyer-name-long': (name.main ?? '').length > 22 }">{{ name.main }}</h1>
+            <h1 class="flyer-name" :class="{ 'flyer-name-long': (name.main ?? '').length > 16 }">{{ name.main }}</h1>
             <div class="flyer-town"><i class="bi bi-geo-alt-fill"></i> {{ breeder.location }}</div>
             <div v-if="tags.length > 0" class="flyer-tags">
               <span v-for="tag in tags" :key="tag">{{ tag }}</span>
@@ -98,6 +98,7 @@ const print = () => {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
+  gap: 2.5cqw;
   padding-bottom: 5cqw;
   text-align: center;
   color: #1f2937;
