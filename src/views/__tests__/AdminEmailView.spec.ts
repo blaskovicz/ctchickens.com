@@ -23,7 +23,7 @@ vi.mock('firebase/firestore', () => ({
 
 async function mountView() {
   const store = createStore({ getters: { isAdmin: () => true } });
-  const wrapper = mount(AdminEmailView, { global: { plugins: [store] } });
+  const wrapper = mount(AdminEmailView, { global: { plugins: [store], stubs: { teleport: true } } });
   await flushPromises();
   return wrapper;
 }
@@ -32,6 +32,18 @@ type Wrapper = Awaited<ReturnType<typeof mountView>>;
 const button = (w: Wrapper, text: string) => w.findAll('button').find(b => b.text().includes(text))!;
 const chatBox = (w: Wrapper) =>
   w.findAll('.form-check').find(c => c.text().includes('Also post to their site chat'))?.find('input');
+
+// The dialog opens on the next animation frame and ignores clicks until then.
+async function openConfirm(w: Wrapper) {
+  await button(w, 'Send to').trigger('click');
+  await vi.waitFor(() => expect(w.find('.modal').attributes('style')).toContain('display: block'));
+}
+
+async function confirmSend(w: Wrapper) {
+  await openConfirm(w);
+  await w.find('.modal-footer .btn-primary').trigger('click');
+  await flushPromises();
+}
 
 async function composeAnnouncement(w: Wrapper) {
   await button(w, 'Select verified').trigger('click');
@@ -58,8 +70,7 @@ describe('AdminEmailView — announcements to chat', () => {
     await chatBox(w)!.setValue(true);
     expect(w.text()).toContain('1 selected farm has no owner account');
 
-    await button(w, 'Send to').trigger('click');
-    await flushPromises();
+    await confirmSend(w);
 
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({
@@ -76,9 +87,24 @@ describe('AdminEmailView — announcements to chat', () => {
     const w = await mountView();
     await composeAnnouncement(w);
     await w.find('textarea').setValue('Hello');
-    await button(w, 'Send to').trigger('click');
-    await flushPromises();
+    await confirmSend(w);
     expect(send.mock.calls[0]![0]).not.toHaveProperty('alsoChat');
+  });
+
+  it('asks before sending, and sends nothing if cancelled', async () => {
+    const w = await mountView();
+    await composeAnnouncement(w);
+    await w.find('textarea').setValue('Hello');
+    await chatBox(w)!.setValue(true);
+    await openConfirm(w);
+    const dialog = w.find('.modal');
+    expect(dialog.text()).toContain('to 2 recipients');
+    expect(dialog.text()).toContain('Tags are here');
+    expect(dialog.text()).toContain('email and site chat');
+
+    await dialog.find('.modal-footer .btn-secondary').trigger('click');
+    await flushPromises();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('will not send an empty chat message', async () => {
@@ -95,8 +121,57 @@ describe('AdminEmailView — announcements to chat', () => {
     await chatBox(w)!.setValue(true);
     await w.find('select').setValue('verification-nudge');
     expect(chatBox(w)).toBeUndefined();
-    await button(w, 'Send to').trigger('click');
-    await flushPromises();
+    await confirmSend(w);
     expect(send.mock.calls[0]![0]).not.toHaveProperty('alsoChat');
+  });
+});
+
+describe('AdminEmailView — recipient search', () => {
+  const rows = (w: Wrapper) => w.findAll('.recipient-row');
+  const chips = (w: Wrapper) => w.findAll('.selected-chip').map(c => c.text());
+  const searchFor = (w: Wrapper, text: string) => w.find('input[type="search"]').setValue(text);
+
+  it('matches names and emails, ignoring case', async () => {
+    const w = await mountView();
+    expect(rows(w)).toHaveLength(4);
+    await searchFor(w, ' plain ');
+    expect(rows(w).map(r => r.text())).toEqual([expect.stringContaining('Plain Farm')]);
+    // The user, and the farm that user owns
+    await searchFor(w, 'JANE@');
+    expect(rows(w)).toHaveLength(2);
+    await searchFor(w, 'zzz');
+    expect(w.text()).toContain('No matches.');
+  });
+
+  it('selects only the matches and keeps earlier picks', async () => {
+    const w = await mountView();
+    await searchFor(w, 'plain');
+    await rows(w)[0]!.trigger('click');
+    await searchFor(w, 'no owner');
+    await w.findAll('.form-check').find(c => c.text().includes('Select all (1)'))!.find('input').setValue(true);
+    expect(chips(w)).toEqual(['No Owner Farm', 'Plain Farm']);
+  });
+
+  it('clears the search when selecting verified farms', async () => {
+    const w = await mountView();
+    await searchFor(w, 'plain');
+    await button(w, 'Select verified').trigger('click');
+    expect(w.findAll('.row-selected')).toHaveLength(2);
+  });
+
+  it('lists who is selected, and removes them from there', async () => {
+    const w = await mountView();
+    expect(w.text()).not.toContain('Sending to');
+    await rows(w)[0]!.trigger('click');
+    await searchFor(w, 'plain');
+    await rows(w)[0]!.trigger('click');
+    expect(w.text()).toContain('Sending to (2)');
+    expect(chips(w)).toEqual(['Jane Doe', 'Plain Farm']);
+
+    await w.find('[aria-label="Remove Jane Doe"]').trigger('click');
+    expect(chips(w)).toEqual(['Plain Farm']);
+    await button(w, 'Clear all').trigger('click');
+    expect(chips(w)).toEqual([]);
+    expect(button(w, 'Send to').attributes('disabled')).toBeDefined();
   });
 });
