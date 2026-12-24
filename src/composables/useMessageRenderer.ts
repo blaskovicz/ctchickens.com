@@ -11,16 +11,19 @@ marked.use({ breaks: true, renderer });
 // (https://...) or a www. prefix — a bare "ctchickens.com/..." mention is
 // left as plain text. This rewrites those into real markdown links first,
 // without touching ones that already have a scheme or www. (those are
-// already autolinked, and rewriting them again would double-wrap them).
+// already autolinked, and rewriting them again would double-wrap them) or
+// that are part of a [markdown link](https://...) already.
 const BARE_OWN_DOMAIN_RE = /(?<!:\/\/)(?<!www\.)(ctchickens\.com(?:\/[^\s<>()]*)?)/gi;
+const MARKDOWN_LINK_RE = /(\[[^\[\]]*\]\([^()\s]*\))/;
 const TRAILING_PUNCTUATION_RE = /[.,!?;:'")\]]+$/;
 
 function linkifyOwnDomain(text: string): string {
-  return text.replace(BARE_OWN_DOMAIN_RE, (match) => {
+  // split() keeps the captured markdown links, at the odd positions.
+  return text.split(MARKDOWN_LINK_RE).map((part, i) => i % 2 ? part : part.replace(BARE_OWN_DOMAIN_RE, (match) => {
     const trailing = match.match(TRAILING_PUNCTUATION_RE)?.[0] || '';
     const url = trailing ? match.slice(0, -trailing.length) : match;
     return `[${url}](https://${url})${trailing}`;
-  });
+  })).join('');
 }
 
 function enforceExternalLinks(html: string): string {

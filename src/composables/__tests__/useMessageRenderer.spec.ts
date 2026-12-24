@@ -72,3 +72,18 @@ describe('renderMessage', () => {
     expect((result.match(/<a /g) || []).length).toBe(1);
   });
 });
+
+describe('markdown links to our own site', () => {
+  const hrefs = (html: string) => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return { text: div.textContent!.trim(), hrefs: [...div.querySelectorAll('a')].map(a => a.getAttribute('href')) };
+  };
+
+  it.each([['chat', renderMessage], ['farm description', renderBreederDescription]])('are left alone in a %s', (_name, render) => {
+    expect(hrefs(render('Log in at [ctchickens.com](https://ctchickens.com) today')))
+      .toEqual({ text: 'Log in at ctchickens.com today', hrefs: ['https://ctchickens.com'] });
+    expect(hrefs(render('[See ctchickens.com now](https://ctchickens.com/#/directory) or ctchickens.com/#/classified.')))
+      .toEqual({ text: 'See ctchickens.com now or ctchickens.com/#/classified.', hrefs: ['https://ctchickens.com/#/directory', 'https://ctchickens.com/#/classified'] });
+  });
+});
