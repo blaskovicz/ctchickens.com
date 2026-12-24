@@ -12,6 +12,10 @@ const SITE_URL = 'https://ctchickens.com';
 export const farmLink = (breeder: Pick<Breeder, 'name'>): string =>
   `${SITE_URL}/directory/${generateSlug(breeder.name)}`;
 
+/** The link inside a QR code. The utm tags let GA4 count scans, and where they came from. */
+export const farmQrLink = (breeder: Pick<Breeder, 'name'>, source: 'flyer' | 'share_dialog'): string =>
+  `${farmLink(breeder)}?utm_source=${source}&utm_medium=qr`;
+
 /**
  * Turns /directory/some-farm into the /#/directory/some-farm address the router uses.
  * Must run before the router is created.

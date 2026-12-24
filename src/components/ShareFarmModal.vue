@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { BButton, BFormInput, BModal } from 'bootstrap-vue-next';
 import type { Breeder } from '../types';
 import FarmQrCode from './FarmQrCode.vue';
-import { farmLink } from '../composables/useFarmLink';
+import { farmLink, farmQrLink } from '../composables/useFarmLink';
 import { generateSlug, splitBreederName } from '../composables/useBreederUtils';
 import { trackEvent } from '../firebase';
 
@@ -34,8 +34,9 @@ const copyLink = async () => {
 <template>
   <BModal v-model="show" :title="`Share ${splitBreederName(breeder.name).main}`" centered no-footer>
     <div class="text-center mb-3">
-      <FarmQrCode :url="link" class="share-qr" />
-      <div class="fw-bold fs-5 text-dark">Find me on CT Chickens</div>
+      <div class="fw-bold fs-5 text-dark">Find me on our local marketplace:</div>
+      <FarmQrCode :url="farmQrLink(breeder, 'share_dialog')" class="share-qr" />
+      <div class="text-muted">Scan to see what's available</div>
     </div>
 
     <div class="input-group">

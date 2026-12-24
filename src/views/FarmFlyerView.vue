@@ -5,7 +5,7 @@ import { useStore } from 'vuex';
 import { BButton, BSpinner } from 'bootstrap-vue-next';
 import type { Breeder } from '../types';
 import FarmQrCode from '../components/FarmQrCode.vue';
-import { farmLink } from '../composables/useFarmLink';
+import { farmLink, farmQrLink } from '../composables/useFarmLink';
 import { dedupeTags } from '../composables/useTags';
 import { generateSlug, splitBreederName } from '../composables/useBreederUtils';
 import { trackEvent } from '../firebase';
@@ -57,11 +57,13 @@ const print = () => {
             <div v-if="tags.length > 0" class="flyer-tags">
               <span v-for="tag in tags" :key="tag">{{ tag }}</span>
             </div>
+            <div v-else-if="breeder.selling" class="flyer-selling">{{ breeder.selling }}</div>
           </div>
 
           <div class="flyer-scan">
-            <FarmQrCode :url="link" class="flyer-qr" />
-            <div class="flyer-cta">Find me on CT Chickens</div>
+            <div class="flyer-cta">Find me on our local marketplace:</div>
+            <FarmQrCode :url="farmQrLink(breeder, 'flyer')" class="flyer-qr" />
+            <div class="flyer-scan-hint">Scan to see what's available</div>
             <div class="flyer-link">{{ link.replace('https://', '') }}</div>
           </div>
         </div>
@@ -162,8 +164,28 @@ const print = () => {
   font-size: 2.8cqw;
   font-weight: 600;
 }
+.flyer-tags span::first-letter {
+  text-transform: uppercase;
+}
+/* Stands in for tags. Often long, so it stops after two lines. */
+.flyer-selling {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2.5cqw;
+  color: #1e3a8a;
+  font-size: 3.8cqw;
+  font-weight: 600;
+  line-height: 1.35;
+}
 .flyer-qr {
   width: 36cqw;
+}
+.flyer-scan-hint {
+  font-size: 3.6cqw;
+  font-weight: 600;
 }
 .flyer-cta {
   font-size: 5cqw;

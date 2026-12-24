@@ -4,6 +4,7 @@ import { createStore } from 'vuex';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ShareFarmModal from '../ShareFarmModal.vue';
 import FarmFlyerView from '../../views/FarmFlyerView.vue';
+import FarmQrCode from '../FarmQrCode.vue';
 
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('../../firebase', () => ({ trackEvent }));
@@ -15,7 +16,7 @@ const farm = {
   tags: ['Silkies', 'silkies', 'Eggs', 'c', 'd', 'e', 'f', 'g'],
 };
 
-async function mountAt(component: any, path: string, props = {}) {
+async function mountAt(component: any, path: string, props = {}, breeder: any = farm) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -24,7 +25,7 @@ async function mountAt(component: any, path: string, props = {}) {
     ],
   });
   await router.push(path);
-  const store = createStore({ getters: { allBreeders: () => [farm] } });
+  const store = createStore({ getters: { allBreeders: () => [breeder] } });
   const wrapper = mount(component, { props, global: { plugins: [router, store], stubs: { teleport: true } } });
   await flushPromises();
   return wrapper;
@@ -42,7 +43,8 @@ describe('ShareFarmModal', () => {
   it('offers the QR code, Facebook and the flyer for this farm', async () => {
     const w = await mountModal();
     expect(w.find('svg').attributes('aria-label')).toBe(`QR code for ${LINK}`);
-    expect(w.text()).toContain('Find me on CT Chickens');
+    expect(w.findComponent(FarmQrCode).props('url')).toBe(`${LINK}?utm_source=share_dialog&utm_medium=qr`);
+    expect(w.text()).toContain('Find me on our local marketplace:');
     expect(w.find('a[href*="facebook.com"]').attributes('href')).toContain(encodeURIComponent(LINK));
     expect(w.findAll('a').some(a => a.attributes('href') === '/directory/casita-farms/flyer')).toBe(true);
   });
@@ -72,8 +74,20 @@ describe('FarmFlyerView', () => {
     const w = await mountAt(FarmFlyerView, '/directory/casita-farms/flyer');
     expect(w.find('h1').text()).toBe('Casita Farms');
     expect(w.text()).toContain('Torrington, CT');
+    expect(w.findComponent(FarmQrCode).props('url')).toBe(`${LINK}?utm_source=flyer&utm_medium=qr`);
+    expect(w.find('.flyer-link').text()).toBe(LINK.replace('https://', ''));
     expect(w.findAll('.flyer-tags span').map(t => t.text())).toEqual(['Silkies', 'Eggs', 'c', 'd', 'e', 'f']);
     expect(w.find('svg').attributes('aria-label')).toBe(`QR code for ${LINK}`);
+  });
+
+  it('shows the Selling text only when there are no tags', async () => {
+    const selling = 'Silkies and hatching eggs';
+    const flyer = (extra: object) =>
+      mountAt(FarmFlyerView, '/directory/casita-farms/flyer', {}, { ...farm, selling, ...extra });
+
+    expect((await flyer({})).text()).not.toContain(selling);
+    expect((await flyer({ tags: [] })).find('.flyer-selling').text()).toBe(selling);
+    expect((await flyer({ tags: [], selling: '' })).find('.flyer-selling').exists()).toBe(false);
   });
 
   it('prints', async () => {

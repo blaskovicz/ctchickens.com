@@ -15,7 +15,7 @@ const path = computed(() =>
   <svg
     :viewBox="`0 0 ${qr.size} ${qr.size}`"
     role="img"
-    :aria-label="`QR code for ${url}`"
+    :aria-label="`QR code for ${url.split('?')[0]}`"
     shape-rendering="crispEdges"
   >
     <rect width="100%" height="100%" fill="#fff" />
