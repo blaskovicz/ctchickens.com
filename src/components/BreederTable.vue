@@ -271,7 +271,7 @@
                             by {{ splitBreederName(breeder.name).person }}
                           </div>
                         </div>
-                        <div class="d-flex align-items-center gap-1">
+                        <div class="d-flex flex-wrap align-items-center gap-1">
                           <VerifiedBadge :verified="breeder.verified" />
                           <FoundingBreederBadge :count="breeder.founding_breeder" />
                           <span v-if="breeder.reviews && breeder.reviews.length > 0" class="text-nowrap">
