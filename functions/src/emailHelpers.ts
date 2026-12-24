@@ -18,17 +18,23 @@ const PREVIEW_DIR = path.join(__dirname, '../../email-previews');
 export async function sendGenericEmail(
   resend: Resend,
   params: { from: string; to: string; subject: string; html: string }
-): Promise<void> {
+): Promise<{ name: string; message: string } | null> {
   if (IS_EMULATOR) {
     fs.mkdirSync(PREVIEW_DIR, { recursive: true });
     const slug = params.to.replace(/[^a-z0-9]/gi, '-');
     const file = path.join(PREVIEW_DIR, `${slug}-${Date.now()}.html`);
     fs.writeFileSync(file, params.html, 'utf-8');
     console.log(`[emulator] Email preview written: ${file} (to: ${params.to}, subject: ${params.subject})`);
-    return;
+    return null;
   }
-  await resend.emails.send(params);
+  // Resend reports failures in the response instead of throwing.
+  const { error } = await resend.emails.send(params);
+  if (error) console.error(`[sendGenericEmail] Failed to send to ${params.to}`, error);
+  return error;
 }
+
+const ANNOUNCEMENT_ATTEMPTS = 3;
+const RATE_LIMIT_WAIT_MS = 1000;
 
 export async function sendWelcomeEmail(
   to: string,
@@ -401,6 +407,8 @@ export async function sendUnreadSupportNudgeEmail(
   });
 }
 
+// Throws if the email could not be sent, so callers know whether the recipient was reached.
+// Retries when rate limited, since announcements go out in bulk.
 export async function sendAnnouncementEmail(
   to: string,
   vars: {
@@ -411,10 +419,18 @@ export async function sendAnnouncementEmail(
   },
   resend: Resend
 ): Promise<void> {
-  await sendGenericEmail(resend, {
+  const params = {
     from: 'CT Chickens <admin@ctchickens.com>',
     to,
     subject: vars.subject,
     html: renderTemplate('announcement-body.html', { ...vars }),
-  });
+  };
+  for (let attempt = 1; ; attempt++) {
+    const error = await sendGenericEmail(resend, params);
+    if (!error) return;
+    if (error.name !== 'rate_limit_exceeded' || attempt === ANNOUNCEMENT_ATTEMPTS) {
+      throw new Error(`Announcement email failed: ${error.message}`);
+    }
+    await new Promise(resolve => setTimeout(resolve, RATE_LIMIT_WAIT_MS));
+  }
 }

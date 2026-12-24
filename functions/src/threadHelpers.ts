@@ -28,6 +28,10 @@ export async function maybeReopenSupportThread(
     return false;
   }
 
-  await threadRef.update({ status: 'open' });
+  // Once the owner replies, a thread an admin started is an ordinary ticket.
+  await threadRef.update({
+    status: 'open',
+    ...(thread.startedByAdmin ? { startedByAdmin: false } : {}),
+  });
   return true;
 }
