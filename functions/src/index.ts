@@ -6,7 +6,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { notifyMessageParticipants, sendPushAndPruneStaleTokens, checkTestPushRateLimit } from './pushHelpers';
 import { maybeReopenSupportThread } from './threadHelpers';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
-import { updateMembershipRecord } from './membershipHelpers';
+import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -458,6 +458,16 @@ export const updateMembership = onCall(
     const callerDoc = await db.collection('users').doc(request.auth.uid).get();
     if (callerDoc.data()?.isAdmin !== true) throw new HttpsError('permission-denied', 'Admin access required.');
     return updateMembershipRecord(db, request.data as MembershipRequest, request.auth.uid);
+  }
+);
+
+// Callable: what a farm's owner may see of its membership. Owners can't read memberships/{slug}
+// directly because it also holds private admin notes.
+export const getMemberships = onCall(
+  { enforceAppCheck: ENFORCE_APP_CHECK },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
+    return getMembershipSummaries(db, request.data?.slugs, request.auth.uid);
   }
 );
 

@@ -4,7 +4,7 @@ import {
   addYear, isValidDay, membershipState, paymentPeriod, todayInConnecticut
 } from '../shared-membership';
 import type { Membership, MembershipRequest } from '../shared-membership';
-import { applyMembershipAction, updateMembershipRecord } from '../../functions/src/membershipHelpers';
+import { applyMembershipAction, summarizeMembership, updateMembershipRecord } from '../../functions/src/membershipHelpers';
 
 const NOW = new Date('2026-12-24T17:00:00Z');
 type Listing = { verified: boolean; memberSince: number | null; foundingMember: boolean };
@@ -168,5 +168,33 @@ describe('updateMembershipRecord', () => {
     await expect(updateMembershipRecord(db, payment(), 'admin', NOW)).rejects.toThrow(/published listing/);
     await expect(updateMembershipRecord(db, payment({ slug: 'a/b' }), 'admin', NOW)).rejects.toThrow(/slug/);
     expect(writes).toEqual([]);
+  });
+});
+
+describe('what an owner sees', () => {
+  const paid = () => run(farm({ foundingMember: true }), [payment({ date: '2026-01-17', plan: 'founder', amountCents: 2500, note: 'private', reference: 'ABC' })]).membership!;
+  const at = (day: string) => new Date(`${day}T17:00:00Z`);
+
+  it('leaves out notes, references and admin ids', () => {
+    expect(summarizeMembership(paid(), { verified: true, foundingMember: true }, at('2026-06-01'))).toEqual({
+      plan: 'founder', comp: false, paidThrough: '2027-01-17', payTo: null,
+      payments: [{ date: '2026-01-17', amountCents: 2500, method: 'venmo' }],
+    });
+  });
+
+  it('sends payment details only when a payment is due', () => {
+    const payTo = (day: string, verified = true) => summarizeMembership(paid(), { verified, foundingMember: true }, at(day)).payTo;
+    expect(payTo('2026-12-17')).toBeNull();
+    expect(payTo('2026-12-18')).toBeTruthy();
+    expect(payTo('2027-06-01')).toBeTruthy();
+    expect(payTo('2026-06-01', false)).toBeTruthy();
+    expect(summarizeMembership(null, { verified: false, foundingMember: false }, NOW).payTo).toBeNull();
+  });
+
+  it('never asks a free member to pay, and hides undone payments', () => {
+    const comp = run(farm(), [{ slug: 'pond-place', entryId: 'c1', action: 'comp', date: '2026-01-01', plan: 'standard' }]).membership;
+    expect(summarizeMembership(comp, { verified: true, foundingMember: false }, at('2030-01-01'))).toMatchObject({ comp: true, payTo: null });
+    const undone = run(farm(), [payment(), { slug: 'pond-place', entryId: 'p1', action: 'undo' }]).membership;
+    expect(summarizeMembership(undone, { verified: false, foundingMember: false }, NOW).payments).toEqual([]);
   });
 });

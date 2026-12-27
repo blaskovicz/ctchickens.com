@@ -125,3 +125,23 @@ export function membershipState(
 export function activeEntries(membership: Membership | null | undefined): MembershipLogEntry[] {
   return (membership?.log ?? []).filter(e => !e.undoneAt);
 }
+
+/** What a farm's owner may see. Leaves out notes, references and who recorded each entry. */
+export interface MembershipSummary {
+  plan: MembershipPlan;
+  comp: boolean;
+  paidThrough: string | null;
+  payments: { date: string; amountCents: number; method: PaymentMethod }[]; // newest first
+  // Where to pay. Only sent when a payment is due. The email takes both PayPal and Zelle.
+  payTo: { venmo: string; email: string } | null;
+}
+
+/** True when the owner should be asked to pay: due soon, late, or a past member. */
+export function isPaymentDue(
+  summary: Pick<MembershipSummary, 'comp' | 'paidThrough' | 'payments'>,
+  verified: boolean,
+  today: string
+): boolean {
+  if (!verified) return summary.payments.length > 0;
+  return ['due-soon', 'overdue', 'lapsed'].includes(membershipState(summary, verified, today));
+}

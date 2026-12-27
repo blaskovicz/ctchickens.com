@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { useStore } from 'vuex';
 import { collection, getDocs } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+import { METHOD_LABELS, formatDay, formatMoney } from '../membership-format';
 import {
   useToast, BAlert, BBadge, BButton, BCard, BFormInput, BFormSelect, BModal, BSpinner
 } from 'bootstrap-vue-next';
@@ -108,12 +109,6 @@ const shownFarms = computed(() => {
 });
 
 // --- Formatting ---
-const formatDay = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
-const formatMoney = (cents: number) =>
-  `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
-const METHOD_LABELS: Record<PaymentMethod, string> = { paypal: 'PayPal', venmo: 'Venmo', zelle: 'Zelle', cash: 'Cash', other: 'Other' };
-
 const planLabel = (farm: FarmRow) => {
   const plan = farm.founderNumber ? 'founder' : farm.membership?.plan;
   if (!plan) return '';

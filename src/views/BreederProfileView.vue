@@ -15,6 +15,7 @@ import MoreInfoButton from '../components/MoreInfoButton.vue';
 import TagList from '../components/TagList.vue';
 import ShareFarmModal from '../components/ShareFarmModal.vue';
 import VerifiedMemberLink from '../components/VerifiedMemberLink.vue';
+import FarmMembership from '../components/FarmMembership.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import { useBreederUtils, formatRelativeTime } from '../composables/useBreederUtils';
 import { useSupport } from '../composables/useSupport';
@@ -262,6 +263,7 @@ const formatDate = (dateString: string) => {
             <p class="mb-2 small text-dark">
               Your support helps maintain and grow our community. This is your public profile page where you can showcase your farm to the world!
             </p>
+            <FarmMembership v-if="breeder.id" :slug="breeder.id" :farm-name="splitBreederName(breeder.name).main || breeder.name" :verified="true" />
             <hr class="my-2 opacity-25">
             <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
               <router-link :to="`/directory/${generateSlug(breeder.name)}/edit`" class="fw-bold text-success text-decoration-none small">
@@ -284,6 +286,7 @@ const formatDate = (dateString: string) => {
           <i class="bi bi-patch-check-fill fs-2 text-primary mt-1"></i>
           <div>
             <h6 class="alert-heading fw-bold mb-2 text-primary">Unlock Your Professional Profile</h6>
+            <FarmMembership v-if="breeder.id" :slug="breeder.id" :farm-name="splitBreederName(breeder.name).main || breeder.name" :verified="false" />
             <p class="mb-2 small text-dark">
               Your profile is currently visible to everyone, but hasn't reached its full potential.
               Once verified, you'll unlock:
