@@ -7,13 +7,16 @@ import {
   activeEntries,
   addDays,
   isRecordableDay,
+  isPaymentDue,
   isValidDay,
   paymentPeriod,
   todayInConnecticut,
 } from './shared-membership';
-import type { Membership, MembershipLogEntry, MembershipRequest, MembershipSnapshot } from './shared-membership';
+import type { Membership, MembershipLogEntry, MembershipRequest, MembershipSnapshot, MembershipSummary } from './shared-membership';
 
 const MAX_TEXT = 500;
+const MAX_FARMS = 50;
+const PAY_TO = { venmo: 'ZachAuclair', email: 'admin@ctchickens.com' };
 
 const bad = (message: string) => new HttpsError('invalid-argument', message);
 const refuse = (message: string) => new HttpsError('failed-precondition', message);
@@ -198,4 +201,52 @@ export async function updateMembershipRecord(
     });
     return { applied: true };
   });
+}
+
+/** The parts of a membership its owner may see. */
+export function summarizeMembership(
+  membership: Membership | null,
+  listing: { verified: boolean; foundingMember: boolean },
+  now: Date
+): MembershipSummary {
+  const summary = {
+    plan: listing.foundingMember || membership?.plan === 'founder' ? 'founder' as const : 'standard' as const,
+    comp: membership?.comp ?? false,
+    paidThrough: membership?.paidThrough ?? null,
+    payments: activeEntries(membership)
+      .filter(e => e.type === 'payment')
+      .map(e => ({ date: e.date, amountCents: e.amountCents!, method: e.method! }))
+      .reverse(),
+  };
+  const due = isPaymentDue(summary, listing.verified, todayInConnecticut(now));
+  return { ...summary, payTo: due ? PAY_TO : null };
+}
+
+/** Membership summaries by slug, for farms the caller owns (or any farm, for an admin). */
+export async function getMembershipSummaries(
+  db: Firestore,
+  slugs: unknown,
+  callerUid: string,
+  now: Date = new Date()
+): Promise<Record<string, MembershipSummary>> {
+  if (!Array.isArray(slugs) || slugs.length === 0 || slugs.length > MAX_FARMS
+    || slugs.some(s => typeof s !== 'string' || !/^[^/]{1,200}$/.test(s))) throw bad('Choose at least one farm.');
+  const unique = [...new Set(slugs as string[])];
+  const caller = await db.collection('users').doc(callerUid).get();
+  const isAdmin = caller.data()?.isAdmin === true;
+  const result: Record<string, MembershipSummary> = {};
+  await Promise.all(unique.map(async (slug) => {
+    const [listing, membership] = await Promise.all([
+      db.collection('directory_members').doc(slug).get(),
+      db.collection('memberships').doc(slug).get(),
+    ]);
+    const account = listing.data()?.account;
+    if (!isAdmin && account?.ownerUid !== callerUid) throw new HttpsError('permission-denied', "You don't own this farm.");
+    result[slug] = summarizeMembership(
+      (membership.data() as Membership | undefined) ?? null,
+      { verified: account?.isVerified === true, foundingMember: !!account?.foundingMember },
+      now
+    );
+  }));
+  return result;
 }

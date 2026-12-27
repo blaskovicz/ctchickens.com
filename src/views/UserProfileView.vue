@@ -7,6 +7,7 @@ import {
   BFormGroup, BFormInput, BButton, BSpinner, BBadge, BAlert,
   useToast
 } from 'bootstrap-vue-next';
+import MyFarms from '../components/MyFarms.vue';
 import { useNotifications } from '../composables/useNotifications';
 
 const store = useStore();
@@ -123,6 +124,8 @@ const handleSave = async () => {
       <BAlert v-if="hasNoEmail" variant="warning" show class="mb-4">
         We couldn't get an email from Facebook — add a notification email below so we can reach you.
       </BAlert>
+
+      <MyFarms />
 
       <!-- Identity (read-only) -->
       <BCard class="mb-4 border-0 shadow-sm">

@@ -55,4 +55,25 @@ describe.skipIf(!emulatorAvailable)('updateMembership', () => {
     await signInWithEmailAndPassword(auth, 'member@example.com', 'password123');
     await expect(httpsCallable(functions, 'updateMembership')(payment)).rejects.toThrow(/admin access required/i);
   }, 30000);
+
+  it('shows a membership to its owner without the private notes, and to nobody else', async () => {
+    const owner = await createTestUser('owner@example.com', 'Owner');
+    await seedTestBreeder('pond-place', { account: { ownerUid: owner.uid, isVerified: false } });
+    await createTestUser('admin@example.com', 'Admin', true);
+    await signInWithEmailAndPassword(auth, 'admin@example.com', 'password123');
+    await httpsCallable(functions, 'updateMembership')({ ...payment, note: 'private note' });
+
+    const getMemberships = httpsCallable(functions, 'getMemberships');
+    await signInWithEmailAndPassword(auth, 'owner@example.com', 'password123');
+    expect((await getMemberships({ slugs: ['pond-place'] })).data).toEqual({
+      'pond-place': {
+        plan: 'standard', comp: false, paidThrough: addYear(today), payTo: null,
+        payments: [{ date: today, amountCents: 4900, method: 'paypal' }],
+      },
+    });
+
+    await createTestUser('member@example.com', 'Member');
+    await signInWithEmailAndPassword(auth, 'member@example.com', 'password123');
+    await expect(getMemberships({ slugs: ['pond-place'] })).rejects.toThrow(/don't own this farm/i);
+  }, 30000);
 });
