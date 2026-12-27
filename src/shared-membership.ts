@@ -16,7 +16,7 @@ export const PLAN_RATE_CENTS: Record<MembershipPlan, number> = {
   standard: 4900,
 };
 
-export const PAYMENT_METHODS = ['paypal', 'venmo', 'cash', 'other'] as const;
+export const PAYMENT_METHODS = ['paypal', 'venmo', 'zelle', 'cash', 'other'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 /** What the farm looked like before a log entry, so the entry can be undone exactly. */
