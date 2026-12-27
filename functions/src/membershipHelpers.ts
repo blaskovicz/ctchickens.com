@@ -193,7 +193,9 @@ export async function updateMembershipRecord(
     );
     if (!result) return { applied: false };
 
-    tx.set(membershipRef, result.membership);
+    // Keep the reminder record, so undoing a payment can't send the same reminder again.
+    const reminders = (membershipSnap.data() as Membership | undefined)?.reminders;
+    tx.set(membershipRef, { ...result.membership, ...(reminders ? { reminders } : {}) });
     // Leave account.updatedAt alone: it orders the directory and the weekly featured farm.
     tx.update(listingRef, {
       'account.isVerified': result.verified,

@@ -7,6 +7,7 @@ import { notifyMessageParticipants, sendPushAndPruneStaleTokens, checkTestPushRa
 import { maybeReopenSupportThread } from './threadHelpers';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
+import { sendMembershipReminders } from './membershipReminders';
 import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -25,6 +26,7 @@ import {
   sendApprovalEmail,
   sendClaimReminderEmail,
   sendVerificationNudgeEmail,
+  sendMembershipReminderEmail,
   sendAnnouncementEmail,
   sendVerificationEmail,
   sendLocalEmailSetNotification,
@@ -450,7 +452,7 @@ export const adminSendEmail = onCall(
 );
 
 // Admin callable: record a membership payment, comp or remove a farm's verification, or
-// undo the latest entry. The only thing that writes memberships/{slug}.
+// undo the latest entry.
 export const updateMembership = onCall(
   { enforceAppCheck: ENFORCE_APP_CHECK },
   async (request) => {
@@ -1568,6 +1570,18 @@ export const sweepExpiredFarmImages = onSchedule(
     } catch (err) {
       console.error('[sweepExpiredFarmImages] Storage sweep failed', err);
     }
+  }
+);
+
+// Runs every morning: emails and messages farm owners whose membership is up for renewal, 30
+// days before it is due, on the day, and a week before the grace period ends.
+export const sweepMembershipReminders = onSchedule(
+  // The long timeout matters: a reminder cut off after it is recorded is never sent.
+  { schedule: '0 10 * * *', timeZone: 'America/New_York', secrets: [resendApiKey], timeoutSeconds: 540 },
+  async () => {
+    const resend = new Resend(resendApiKey.value());
+    const result = await sendMembershipReminders(db, (to, message) => sendMembershipReminderEmail(to, message, resend));
+    console.log('[sweepMembershipReminders] Done', result);
   }
 );
 
