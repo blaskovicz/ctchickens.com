@@ -55,6 +55,7 @@ const mapMemberToBreeder = (member: FirestoreMember, id: string): Breeder => {
     category: member.profile.memberType,
     verified: member.account?.isVerified || false,
     founding_breeder: member.account?.foundingMember || null, 
+    member_since: member.account?.memberSince || null,
     contact_link: member.profile.contactEmail,
     info_link: member.profile.website,
     updated: member.account?.updatedAt?.toDate?.()?.toISOString() || new Date().toISOString(),
@@ -590,7 +591,7 @@ export default createStore({
     featuredBreeder: (state: State) => {
       const all = state.breeders;
       if (all.length === 0) return null;
-      const trusted = all.filter(b => b.verified || b.founding_breeder);
+      const trusted = all.filter(b => b.verified);
       const pool = trusted.length > 0 ? trusted : all;
       const index = getWeekNumber() % pool.length;
       return pool[index];

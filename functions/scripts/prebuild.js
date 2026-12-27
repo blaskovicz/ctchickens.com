@@ -18,6 +18,11 @@ copyFileWithBanner(
 );
 
 copyFileWithBanner(
+  path.join(__dirname, '../../src/shared-membership.ts'),
+  path.join(__dirname, '../src/shared-membership.ts')
+);
+
+copyFileWithBanner(
   path.join(__dirname, '../../scripts/lib/featured-card.cjs'),
   path.join(__dirname, '../src/featuredCard.cjs')
 );

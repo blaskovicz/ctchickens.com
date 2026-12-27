@@ -68,7 +68,7 @@ function pickFeatured(breeders, forceSlug) {
   if (forceSlug) {
     return breeders.find((b) => b.id === forceSlug) || null;
   }
-  const trusted = breeders.filter((b) => b.verified || b.founding_breeder);
+  const trusted = breeders.filter((b) => b.verified);
   const pool = trusted.length > 0 ? trusted : breeders;
   if (pool.length === 0) return null;
   return pool[getWeekNumber() % pool.length];
