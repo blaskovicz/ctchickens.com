@@ -11,7 +11,7 @@
  *
  * Safety checks (abort if any fail):
  *   - --from doc must exist and be a published directory_members listing
- *   - --to doc must not already exist
+ *   - --to doc must not already exist (listing or membership record)
  *   - no draft_profiles/{from} or pending claim_requests/{from} (would need
  *     manual handling — this script doesn't touch them)
  *
@@ -60,9 +60,14 @@ async function main() {
   const fromRef = db.collection('directory_members').doc(FROM);
   const toRef = db.collection('directory_members').doc(TO);
 
-  const [fromSnap, toSnap, draftSnap, claimSnap] = await Promise.all([
+  const fromMembershipRef = db.collection('memberships').doc(FROM);
+  const toMembershipRef = db.collection('memberships').doc(TO);
+
+  const [fromSnap, toSnap, membershipSnap, toMembershipSnap, draftSnap, claimSnap] = await Promise.all([
     fromRef.get(),
     toRef.get(),
+    fromMembershipRef.get(),
+    toMembershipRef.get(),
     db.collection('draft_profiles').doc(FROM).get(),
     db.collection('claim_requests').doc(FROM).get(),
   ]);
@@ -73,6 +78,10 @@ async function main() {
   }
   if (toSnap.exists) {
     console.error(`Aborting: directory_members/${TO} already exists — pick a different --to slug.`);
+    process.exit(1);
+  }
+  if (toMembershipSnap.exists) {
+    console.error(`Aborting: memberships/${TO} already exists — it belongs to another farm's history.`);
     process.exit(1);
   }
   if (draftSnap.exists) {
@@ -93,6 +102,8 @@ async function main() {
   console.log(`Renaming directory_members/${FROM} -> directory_members/${TO}`);
   console.log(`  businessName: "${oldData.profile.businessName}" -> "${NEW_NAME}"`);
 
+  console.log(`  membership record to move: ${membershipSnap.exists ? 'yes' : 'none'}`);
+
   const threadsSnap = await db.collection('inquiry_threads').where('breederSlug', '==', FROM).get();
   console.log(`  inquiry_threads to update: ${threadsSnap.size}`);
   threadsSnap.forEach((d) => console.log(`    ${d.id}`));
@@ -107,23 +118,22 @@ async function main() {
   const backupsDir = path.join(__dirname, '..', 'backups');
   if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
   const backupFile = path.join(backupsDir, `rename_${FROM}_to_${TO}_${timestamp}.json`);
-  fs.writeFileSync(backupFile, JSON.stringify({ slug: FROM, data: oldData }, null, 2), 'utf8');
+  fs.writeFileSync(backupFile, JSON.stringify({ slug: FROM, data: oldData, membership: membershipSnap.data() ?? null }, null, 2), 'utf8');
   console.log(`  Backup saved -> ${backupFile}`);
 
-  await toRef.set(newData);
-  console.log(`  Created directory_members/${TO}`);
-
+  // One batch, so a failure can't leave the farm split across two slugs.
   const batch = db.batch();
+  batch.create(toRef, newData);
+  batch.delete(fromRef);
+  if (membershipSnap.exists) {
+    batch.create(toMembershipRef, membershipSnap.data());
+    batch.delete(fromMembershipRef);
+  }
   threadsSnap.forEach((d) => {
     batch.update(d.ref, { breederSlug: TO, breederName: NEW_NAME });
   });
-  if (threadsSnap.size > 0) {
-    await batch.commit();
-    console.log(`  Updated ${threadsSnap.size} inquiry_threads`);
-  }
-
-  await fromRef.delete();
-  console.log(`  Deleted directory_members/${FROM}`);
+  await batch.commit();
+  console.log(`  Moved the listing${membershipSnap.exists ? ', its membership record' : ''} and ${threadsSnap.size} inquiry_threads`);
 
   console.log('\nRename complete.');
 }

@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import { 
   useToast, 
-  BAlert, BBadge, BButton, BCard, BFormCheckbox, BFormInput, BFormTextarea, BSpinner, BModal, BFormSelect
+  BAlert, BBadge, BButton, BCard, BFormInput, BFormTextarea, BSpinner, BModal, BFormSelect
 } from 'bootstrap-vue-next';
 
 const route = useRoute();
@@ -62,7 +62,6 @@ const formData = ref({
 
 // Admin-only fields
 const adminFields = ref({
-  isVerified: false,
   foundingMember: null as number | null
 });
 
@@ -180,7 +179,6 @@ const handleDiscard = async () => {
       initialData.value = JSON.parse(JSON.stringify(liveData.value));
       if (isAdmin.value) {
         adminFields.value = {
-          isVerified: liveData.value.account?.isVerified || false,
           foundingMember: liveData.value.account?.foundingMember || null
         };
         initialAdminFields.value = JSON.parse(JSON.stringify(adminFields.value));
@@ -223,7 +221,6 @@ onMounted(async () => {
       formData.value.profile.memberType = (formData.value.profile.memberType || '').toLowerCase();
       
       adminFields.value = {
-        isVerified: liveData.value.account?.isVerified || false,
         foundingMember: liveData.value.account?.foundingMember || null
       };
     }
@@ -265,7 +262,6 @@ onMounted(async () => {
       
       if (isAdmin.value) {
         adminFields.value = {
-          isVerified: draftData.account?.isVerified ?? adminFields.value.isVerified,
           foundingMember: draftData.account?.foundingMember ?? adminFields.value.foundingMember
         };
       }
@@ -307,7 +303,7 @@ const revertToLive = (section: string, field: string) => {
     (typeof original === 'object' && original !== null) ? JSON.parse(JSON.stringify(original)) : original;
 };
 
-const isAdminFieldDifferent = (field: 'memberType' | 'isVerified' | 'foundingMember') => {
+const isAdminFieldDifferent = (field: 'memberType' | 'foundingMember') => {
   if (!liveData.value) return false;
   if (field === 'memberType') {
     const current = (formData.value.profile.memberType || '').toLowerCase();
@@ -320,15 +316,11 @@ const isAdminFieldDifferent = (field: 'memberType' | 'isVerified' | 'foundingMem
   return (current ?? null) !== (live ?? null);
 };
 
-const revertAdminFieldToLive = (field: 'memberType' | 'isVerified' | 'foundingMember') => {
+const revertAdminFieldToLive = (field: 'memberType' | 'foundingMember') => {
   if (isAdmin.value && hasPendingDraft.value && isLocked.value) return;
   if (!liveData.value) return;
   if (field === 'memberType') {
     formData.value.profile.memberType = (liveData.value.profile?.memberType || '').toLowerCase();
-    return;
-  }
-  if (field === 'isVerified') {
-    adminFields.value.isVerified = !!liveData.value.account?.isVerified;
     return;
   }
   adminFields.value.foundingMember = liveData.value.account?.foundingMember ?? null;
@@ -551,9 +543,22 @@ const handleSave = async (): Promise<boolean> => {
       delete (livePayload as any).draft_owner_uid;
       delete (livePayload as any).updatedAt;
 
+      // An existing listing's owner and membership change elsewhere (claims, the Memberships
+      // page), so send only the account fields changed here. The merge keeps the rest, and a
+      // tab left open can't undo a claim, a verification or a founder number.
+      const { status, updatedAt } = livePayload.account;
+      const foundingMember = livePayload.account.foundingMember || null;
+      const founderChanged = foundingMember !== (liveData.value?.account?.foundingMember || null);
+      const liveWrite = {
+        ...livePayload,
+        account: liveData.value
+          ? { status, updatedAt, ...(founderChanged ? { foundingMember } : {}) }
+          : { ownerUid: livePayload.account.ownerUid || null, isVerified: false, foundingMember, status, updatedAt }
+      };
+
       // Atomically write live doc + delete draft so partial completion is impossible.
       const batch = writeBatch(db);
-      batch.set(doc(db, 'directory_members', slug), livePayload, { merge: true });
+      batch.set(doc(db, 'directory_members', slug), liveWrite, { merge: true });
       if (hasPendingDraft.value) {
         batch.delete(doc(db, 'draft_profiles', slug));
       }
@@ -804,13 +809,10 @@ const removeTag = (tag: string) => {
                   <span v-if="!(hasPendingDraft && isLocked)" class="badge bg-secondary-subtle text-secondary border-0 ms-2" style="font-size: 0.6rem;">Click to Revert</span>
                 </div>
               </div>
-              <BFormCheckbox v-model="adminFields.isVerified" switch class="mb-2" :disabled="hasPendingDraft && isLocked">
-                Verified Member
-              </BFormCheckbox>
-              <div v-if="isAdminFieldDifferent('isVerified')" @click="revertAdminFieldToLive('isVerified')" class="current-value-hint mt-1 mb-2 d-flex justify-content-between align-items-center px-2 py-1" :class="{'pe-none': hasPendingDraft && isLocked}">
-                <span><i class="bi bi-patch-check me-1"></i><strong>Original Live Verified Member:</strong> {{ liveData?.account?.isVerified ? 'Yes' : 'No' }}</span>
-                <span v-if="!(hasPendingDraft && isLocked)" class="badge bg-secondary-subtle text-secondary border-0 ms-2" style="font-size: 0.6rem;">Click to Revert</span>
-              </div>
+              <p v-if="liveData" class="small mb-2">
+                <i class="bi bi-patch-check me-1"></i>{{ liveData.account?.isVerified ? 'Verified member.' : 'Not verified.' }}
+                <router-link to="/admin/memberships">Change in Memberships</router-link>
+              </p>
               <div class="mb-2">
                 <label class="form-label small">Founding ID / Rank (optional)</label>
                 <BFormInput v-model.number="adminFields.foundingMember" type="number" class="w-25" size="sm" :disabled="hasPendingDraft && isLocked" />

@@ -1,7 +1,7 @@
 /**
  * backup-collections.js
  *
- * Exports production `directory_members` and `users` Firestore collections
+ * Exports the production Firestore collections listed in collections.js
  * to timestamped JSON files in backups/ at the repo root.
  *
  * Usage (run from the repo root):
@@ -17,6 +17,7 @@ import { getAuth } from 'firebase-admin/auth';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { COLLECTIONS } from './collections.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -71,8 +72,7 @@ async function main() {
     fs.mkdirSync(backupsDir, { recursive: true });
   }
 
-  const collections = ['directory_members', 'users', 'classifieds', 'inquiry_threads'];
-  for (const name of collections) {
+  for (const name of COLLECTIONS) {
     const data = await exportCollection(name);
     const filename = path.join(backupsDir, `${name}_${timestamp}.json`);
     fs.writeFileSync(filename, JSON.stringify(data, null, 2), 'utf8');

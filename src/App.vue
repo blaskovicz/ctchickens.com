@@ -269,6 +269,11 @@
                 <i class="bi bi-envelope-fill me-2"></i>Admin Email
               </router-link>
             </li>
+            <li v-if="userData?.isAdmin">
+              <router-link to="/admin/memberships" class="mobile-nav-link" style="color: var(--primary-color);">
+                <i class="bi bi-patch-check-fill me-2"></i>Memberships
+              </router-link>
+            </li>
             <template v-if="myFarms.length > 0">
               <li class="px-4 pt-3 pb-1">
                 <small class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.05rem;">My Farms</small>

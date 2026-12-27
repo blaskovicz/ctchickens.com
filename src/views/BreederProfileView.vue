@@ -217,6 +217,9 @@ const formatDate = (dateString: string) => {
                 <VerifiedBadge :verified="breeder.verified" />
                 <FoundingBreederBadge :count="breeder.founding_breeder" />
               </div>
+              <div v-if="isVerified(breeder.verified) && breeder.member_since" class="small text-white-50 mt-2">
+                Member since {{ breeder.member_since }}
+              </div>
 
               <TagList :tags="breeder.tags" on-dark class="mt-3 justify-content-center justify-content-md-start" />
 

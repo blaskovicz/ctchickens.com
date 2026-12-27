@@ -16,6 +16,7 @@ export interface Review {
     category: string;
     verified: boolean;
     founding_breeder?: number | null;
+    member_since?: number | null;
     contact_link: string | null;
     info_link: string | null;
     updated: string;
@@ -47,6 +48,7 @@ export interface Review {
       status: 'published' | 'draft';
       isVerified: boolean;
       foundingMember: number | null;
+      memberSince?: number | null; // year; written by the updateMembership function
       updatedAt: any; 
     };
   }

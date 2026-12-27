@@ -6,6 +6,8 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { notifyMessageParticipants, sendPushAndPruneStaleTokens, checkTestPushRateLimit } from './pushHelpers';
 import { maybeReopenSupportThread } from './threadHelpers';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
+import { updateMembershipRecord } from './membershipHelpers';
+import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -444,6 +446,18 @@ export const adminSendEmail = onCall(
     }
 
     return { sent, skipped, chatted };
+  }
+);
+
+// Admin callable: record a membership payment, comp or remove a farm's verification, or
+// undo the latest entry. The only thing that writes memberships/{slug}.
+export const updateMembership = onCall(
+  { enforceAppCheck: ENFORCE_APP_CHECK },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
+    const callerDoc = await db.collection('users').doc(request.auth.uid).get();
+    if (callerDoc.data()?.isAdmin !== true) throw new HttpsError('permission-denied', 'Admin access required.');
+    return updateMembershipRecord(db, request.data as MembershipRequest, request.auth.uid);
   }
 );
 

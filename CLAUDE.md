@@ -38,6 +38,7 @@ npm run test -- --grep "test name"    # Run matching tests
 | `users` | User accounts & metadata (incl. `isAdmin`, `fcmTokens`) |
 | `inquiry_threads` | Messaging threads (inquiry, support, peer) |
 | `inquiry_threads/{id}/messages` | Individual messages — subcollection, NOT a top-level collection |
+| `memberships` | Private, keyed by farm slug: plan, `paidThrough`, and a log of payments and verification changes. Admin read; written only by `updateMembership` |
 | `claim_requests` | Pending ownership claims for listings |
 | `classifieds` | Live classified listings (active, expired, discarded) |
 | `draft_classifieds` | Pending classifieds awaiting admin review |
@@ -93,6 +94,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 
 **Callable functions:**
 - `adminSendEmail` — bulk email sender (admin only); supports welcome, claim-reminder, verification-nudge, announcement templates; announcements can also be posted to each recipient's support thread (`alsoChat`)
+- `updateMembership` — admin only: record a payment, comp, import, remove verification, or undo the latest entry; sets `account.isVerified` and `account.memberSince` on the listing. Date rules live in `src/shared-membership.ts`
 - `setLocalEmail` / `verifyLocalEmail` — HMAC-verified local notification email flow for users without a Facebook email
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing
@@ -115,6 +117,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 /inbox/:threadId?      → InboxView
 /admin/inbox           → AdminInboxView
 /admin/email           → AdminEmailView
+/admin/memberships     → AdminMembershipsView
 /profile               → UserProfileView
 /verify-email          → VerifyEmailView (HMAC token from email link)
 /resources             → ResourcesView
