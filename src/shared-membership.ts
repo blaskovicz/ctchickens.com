@@ -132,8 +132,8 @@ export interface MembershipSummary {
   comp: boolean;
   paidThrough: string | null;
   payments: { date: string; amountCents: number; method: PaymentMethod }[]; // newest first
-  // Where to pay. Only sent when a payment is due. The email takes both PayPal and Zelle.
-  payTo: { venmo: string; email: string } | null;
+  // Where to pay. Only sent when a payment is due. Usernames for Venmo and PayPal.Me, an email for Zelle.
+  payTo: { venmo: string; paypal: string; zelle: string } | null;
 }
 
 /** True when the owner should be asked to pay: due soon, late, or a past member. */

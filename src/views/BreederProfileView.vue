@@ -261,9 +261,8 @@ const formatDate = (dateString: string) => {
           <div>
             <h6 class="alert-heading fw-bold mb-2 text-success">Thank you for being a Verified Member!</h6>
             <p class="mb-2 small text-dark">
-              Your support helps maintain and grow our community. This is your public profile page where you can showcase your farm to the world!
+              Your support keeps CT Chickens running. This is the page buyers see, so keep your photos and what you're selling up to date.
             </p>
-            <FarmMembership v-if="breeder.id" :slug="breeder.id" :farm-name="splitBreederName(breeder.name).main || breeder.name" :verified="true" />
             <hr class="my-2 opacity-25">
             <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
               <router-link :to="`/directory/${generateSlug(breeder.name)}/edit`" class="fw-bold text-success text-decoration-none small">
@@ -281,12 +280,19 @@ const formatDate = (dateString: string) => {
           </div>
         </div>
 
+        <!-- Membership (Visible only to owner and admins) -->
+        <FarmMembership
+          v-if="(isAdmin || isRealOwner) && breeder.id"
+          :slug="breeder.id"
+          :farm-name="splitBreederName(breeder.name).main || breeder.name"
+          :verified="isVerified(breeder.verified)"
+        />
+
         <!-- Verification Perks Banner (Visible only to unverified owner) -->
         <div v-if="(isAdmin || isRealOwner) && !isVerified(breeder.verified)" class="alert alert-primary border-0 shadow-sm d-flex align-items-start gap-3 mb-4 py-3">
           <i class="bi bi-patch-check-fill fs-2 text-primary mt-1"></i>
           <div>
             <h6 class="alert-heading fw-bold mb-2 text-primary">Unlock Your Professional Profile</h6>
-            <FarmMembership v-if="breeder.id" :slug="breeder.id" :farm-name="splitBreederName(breeder.name).main || breeder.name" :verified="false" />
             <p class="mb-2 small text-dark">
               Your profile is currently visible to everyone, but hasn't reached its full potential.
               Once verified, you'll unlock:
