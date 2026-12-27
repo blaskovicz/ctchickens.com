@@ -2,6 +2,7 @@ import { Resend } from 'resend';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as Handlebars from 'handlebars';
+import type { ReminderMessage } from './membershipReminders';
 
 const layoutSource = fs.readFileSync(path.join(__dirname, '../templates/_layout.html'), 'utf-8');
 const layoutTemplate = Handlebars.compile(layoutSource);
@@ -33,8 +34,20 @@ export async function sendGenericEmail(
   return error;
 }
 
-const ANNOUNCEMENT_ATTEMPTS = 3;
+const SEND_ATTEMPTS = 3;
 const RATE_LIMIT_WAIT_MS = 1000;
+
+/** Sends an email, waiting and retrying when rate limited. Throws if it can't be sent. */
+async function sendOrThrow(resend: Resend, params: { from: string; to: string; subject: string; html: string }): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const error = await sendGenericEmail(resend, params);
+    if (!error) return;
+    if (error.name !== 'rate_limit_exceeded' || attempt === SEND_ATTEMPTS) {
+      throw new Error(`Email failed: ${error.message}`);
+    }
+    await new Promise(resolve => setTimeout(resolve, RATE_LIMIT_WAIT_MS));
+  }
+}
 
 export async function sendWelcomeEmail(
   to: string,
@@ -419,18 +432,19 @@ export async function sendAnnouncementEmail(
   },
   resend: Resend
 ): Promise<void> {
-  const params = {
+  await sendOrThrow(resend, {
     from: 'CT Chickens <admin@ctchickens.com>',
     to,
     subject: vars.subject,
     html: renderTemplate('announcement-body.html', { ...vars }),
-  };
-  for (let attempt = 1; ; attempt++) {
-    const error = await sendGenericEmail(resend, params);
-    if (!error) return;
-    if (error.name !== 'rate_limit_exceeded' || attempt === ANNOUNCEMENT_ATTEMPTS) {
-      throw new Error(`Announcement email failed: ${error.message}`);
-    }
-    await new Promise(resolve => setTimeout(resolve, RATE_LIMIT_WAIT_MS));
-  }
+  });
+}
+
+export async function sendMembershipReminderEmail(to: string, message: ReminderMessage, resend: Resend): Promise<void> {
+  await sendOrThrow(resend, {
+    from: 'CT Chickens <admin@ctchickens.com>',
+    to,
+    subject: message.subject,
+    html: renderTemplate('membership-reminder-body.html', { ...message }),
+  });
 }

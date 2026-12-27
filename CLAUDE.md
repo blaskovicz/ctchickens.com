@@ -38,7 +38,7 @@ npm run test -- --grep "test name"    # Run matching tests
 | `users` | User accounts & metadata (incl. `isAdmin`, `fcmTokens`) |
 | `inquiry_threads` | Messaging threads (inquiry, support, peer) |
 | `inquiry_threads/{id}/messages` | Individual messages — subcollection, NOT a top-level collection |
-| `memberships` | Private, keyed by farm slug: plan, `paidThrough`, and a log of payments and verification changes. Admin read; written only by `updateMembership` |
+| `memberships` | Private, keyed by farm slug: plan, `paidThrough`, and a log of payments and verification changes. Admin read; written only by `updateMembership` and `sweepMembershipReminders` |
 | `claim_requests` | Pending ownership claims for listings |
 | `classifieds` | Live classified listings (active, expired, discarded) |
 | `draft_classifieds` | Pending classifieds awaiting admin review |
@@ -90,6 +90,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 **Scheduled jobs:**
 - `sweepExpiredClassifieds` — daily: expires overdue listings, sends 7-day warnings, cleans up old Storage images
 - `sweepExpiredFarmImages` — daily: deletes orphaned profile images from Storage
+- `sweepMembershipReminders` — daily at 10am: emails and support-chats owners 30 days before their membership is due, on the day, and 23 days after. `memberships/{slug}.reminders` stops repeats
 - `sweepUnreadThreadNotifications` — every 30 min: emails participants with unread messages that went quiet >2 hours ago
 
 **Callable functions:**

@@ -115,10 +115,18 @@ const planLabel = (farm: FarmRow) => {
   return `${plan === 'founder' ? 'Founder' : 'Standard'} · ${formatMoney(PLAN_RATE_CENTS[plan])}/yr`;
 };
 
+// Only while it is about the current due date; renewing makes it old news.
+const reminderLabel = (farm: FarmRow) => {
+  const reminder = farm.membership?.reminders?.filter(r => r.dueDate === farm.membership?.paidThrough).slice(-1)[0];
+  if (!reminder) return '';
+  return `Reminder sent ${formatDay(todayInConnecticut(new Date(reminder.sentAt)))}`;
+};
+
 const summary = (farm: FarmRow) => [
   planLabel(farm),
   farm.membership?.paidThrough && `Paid through ${formatDay(farm.membership.paidThrough)}`,
   farm.memberSince && `Member since ${farm.memberSince}`,
+  reminderLabel(farm),
 ].filter(Boolean).join(' · ');
 
 const history = (farm: FarmRow) => [...(farm.membership?.log ?? [])].reverse();

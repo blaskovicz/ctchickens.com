@@ -48,12 +48,20 @@ export interface MembershipLogEntry {
   undoneBy?: string;
 }
 
-/** memberships/{slug} — private; written only by the updateMembership function. */
+/** A renewal reminder that was sent, and the due date it was about. */
+export interface MembershipReminder {
+  dueDate: string;
+  stage: 'soon' | 'due' | 'late';
+  sentAt: string; // ISO timestamp
+}
+
+/** memberships/{slug} — private; written only by updateMembership and sendMembershipReminders. */
 export interface Membership {
   plan: MembershipPlan | null;
   comp: boolean; // free, never expires
   paidThrough: string | null;
   log: MembershipLogEntry[];
+  reminders?: MembershipReminder[]; // every one sent, oldest first, so none repeats
 }
 
 export type MembershipRequest = { slug: string; entryId: string; note?: string } & (
