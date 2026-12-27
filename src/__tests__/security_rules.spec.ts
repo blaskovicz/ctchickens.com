@@ -713,13 +713,13 @@ describe('Security Rules: Memberships', () => {
     const owner = await createTestUser('owner@example.com', 'Owner');
     await seedTestBreeder('pond-place', { account: { ownerUid: owner.uid } });
     await signInWithEmailAndPassword(auth, 'owner@example.com', 'password123');
-    await expect(getDoc(doc(db, 'memberships', 'pond-place'))).rejects.toThrow(/permission/i);
+    await expect(getDoc(doc(db, 'memberships', 'pond-place'))).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
   it('lets admins read them but not write them directly', async () => {
     await createTestUser('admin@example.com', 'Admin', true);
     await signInWithEmailAndPassword(auth, 'admin@example.com', 'password123');
     await expect(getDoc(doc(db, 'memberships', 'pond-place'))).resolves.toBeDefined();
-    await expect(setDoc(doc(db, 'memberships', 'pond-place'), { plan: 'founder' })).rejects.toThrow(/permission/i);
+    await expect(setDoc(doc(db, 'memberships', 'pond-place'), { plan: 'founder' })).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
