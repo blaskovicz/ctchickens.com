@@ -16,7 +16,7 @@ import type { Membership, MembershipLogEntry, MembershipRequest, MembershipSnaps
 
 const MAX_TEXT = 500;
 const MAX_FARMS = 50;
-const PAY_TO = { venmo: 'ZachAuclair', email: 'admin@ctchickens.com' };
+const PAY_TO = { venmo: 'ZachAuclair', paypal: 'ZachAuclair', zelle: 'admin@ctchickens.com' };
 
 const bad = (message: string) => new HttpsError('invalid-argument', message);
 const refuse = (message: string) => new HttpsError('failed-precondition', message);

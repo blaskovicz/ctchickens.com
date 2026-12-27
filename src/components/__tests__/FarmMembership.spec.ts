@@ -8,13 +8,14 @@ vi.mock('firebase/functions', () => ({ httpsCallable: () => call }));
 vi.mock('../../composables/useSupport', () => ({ useSupport: () => ({ contactSupport: vi.fn() }) }));
 
 import FarmMembership from '../FarmMembership.vue';
+import PaymentOption from '../PaymentOption.vue';
 import MyFarms from '../MyFarms.vue';
 
 const summary = {
   plan: 'founder', comp: false, paidThrough: '2027-01-17', payTo: null as object | null,
   payments: [{ date: '2026-01-17', amountCents: 2500, method: 'paypal' }],
 };
-const payTo = { venmo: 'someone', email: 'pay@example.com' };
+const payTo = { venmo: 'someone', paypal: 'somebody', zelle: 'pay@example.com' };
 const show = async (over: object, verified = true) => {
   call.mockResolvedValue({ data: { 'pond-place': { ...summary, ...over } } });
   const w = mount(FarmMembership, { props: { slug: 'pond-place', farmName: "Pond's Place", verified } });
@@ -29,42 +30,60 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('FarmMembership', () => {
-  it('shows the paid-through date, rate and history without asking for money', async () => {
+  it('shows the paid-through date, rate and last payment without asking for money', async () => {
     const w = await show({});
-    expect(w.text()).toContain('Paid through Jan 17, 2027 · $25/yr');
-    expect(w.text()).toContain('Jan 17, 2026 · $25 · PayPal');
-    expect(w.text()).not.toContain('Payment note');
+    expect(w.text()).toContain("You're all set through Jan 17, 2027");
+    expect(w.text()).toContain('founder rate is $25 a year');
+    expect(w.text()).toContain('Last membership payment: Jan 17, 2026 via PayPal.');
+    expect(w.text()).not.toContain('Venmo');
   });
 
-  it('copies the PayPal and Zelle address and the note separately', async () => {
+  it('leads with the way they paid last time', async () => {
+    vi.setSystemTime(new Date('2026-12-27T17:00:00Z'));
+    const order = async (method: string) => {
+      const w = await show({ payTo, payments: [{ ...summary.payments[0], method }] });
+      return w.findAllComponents(PaymentOption).map(o => [o.props('method'), o.props('primary')]);
+    };
+    expect(await order('paypal')).toEqual([['paypal', true], ['venmo', false], ['zelle', false]]);
+    expect(await order('zelle')).toEqual([['zelle', true], ['venmo', false], ['paypal', false]]);
+    expect(await order('venmo')).toEqual([['venmo', true], ['paypal', false], ['zelle', false]]);
+    expect(await order('cash')).toEqual([['venmo', true], ['paypal', false], ['zelle', false]]);
+  });
+
+  it('asks for the note once, and copies the note or the Zelle address', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     vi.setSystemTime(new Date('2026-12-27T17:00:00Z'));
     const w = await show({ payTo });
-    expect(w.text()).toContain('Or send $25 by PayPal or Zelle to pay@example.com');
-    const [note, email] = w.findAll('button');
-    await email!.trigger('click');
-    await flushPromises();
-    expect(writeText).toHaveBeenLastCalledWith('pay@example.com');
-    expect([note!.text(), email!.text()]).toEqual(['Copy', 'Copied']);
+    expect(w.text().match(/farm name and year/g)).toHaveLength(1);
+    expect(w.text()).toContain('Send $25 by Zelle to pay@example.com');
+    const [note, zelle] = w.findAll('button');
     await note!.trigger('click');
+    await flushPromises();
     expect(writeText).toHaveBeenLastCalledWith("Pond's Place membership 2027");
+    expect([note!.text(), zelle!.text()]).toEqual(['Copied', 'Copy']);
+    await zelle!.trigger('click');
+    expect(writeText).toHaveBeenLastCalledWith('pay@example.com');
     vi.unstubAllGlobals();
   });
 
-  it('fills in the Venmo amount and note when due', async () => {
+  it('fills in the amount, and the note for Venmo', async () => {
     vi.setSystemTime(new Date('2026-12-27T17:00:00Z'));
     const w = await show({ payTo });
-    expect(w.text()).toContain('Your membership is due Jan 17, 2027');
-    const url = new URL(w.find('a.btn').attributes('href')!);
-    expect(url.pathname).toBe('/someone');
-    expect(url.searchParams.get('amount')).toBe('25.00');
-    expect(url.searchParams.get('note')).toBe("Pond's Place membership 2027");
+    expect(w.text()).toContain('Your membership is up for renewal on Jan 17, 2027');
+    expect(w.text()).toContain('Renew for another year at your founder rate of $25.');
+    // The last payment comes first, so they know why we're asking.
+    expect(w.text().indexOf('Last membership payment')).toBeLessThan(w.text().indexOf('Pay $25'));
+    const [paypal, venmo] = w.findAll('a.btn').map(a => new URL(a.attributes('href')!));
+    expect(paypal!.href).toBe('https://paypal.me/somebody/25.00USD');
+    expect(venmo!.pathname).toBe('/someone');
+    expect(venmo!.searchParams.get('amount')).toBe('25.00');
+    expect(venmo!.searchParams.get('note')).toBe("Pond's Place membership 2027");
   });
 
   it('says when a membership was due or has ended', async () => {
     vi.setSystemTime(new Date('2027-02-01T17:00:00Z'));
-    expect((await show({ payTo })).text()).toContain('Your membership was due Jan 17, 2027');
+    expect((await show({ payTo })).text()).toContain('Your membership was up for renewal on Jan 17, 2027');
     const ended = await show({ paidThrough: null, payTo }, false);
     expect(ended.text()).toContain('Your membership has ended');
     expect(ended.text()).toContain('founder rate');
@@ -72,7 +91,9 @@ describe('FarmMembership', () => {
 
   it('shows nothing to farms that were never members, and no price to free members', async () => {
     expect((await show({ paidThrough: null, payments: [], plan: 'standard' }, false)).text()).toBe('');
-    expect((await show({ comp: true, paidThrough: null, payments: [] })).text()).toBe('Free membership');
+    const free = (await show({ comp: true, paidThrough: null, payments: [] })).text();
+    expect(free).toContain('Your membership is free');
+    expect(free).not.toContain('$');
   });
 });
 

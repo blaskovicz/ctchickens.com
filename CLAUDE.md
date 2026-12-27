@@ -95,7 +95,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 **Callable functions:**
 - `adminSendEmail` — bulk email sender (admin only); supports welcome, claim-reminder, verification-nudge, announcement templates; announcements can also be posted to each recipient's support thread (`alsoChat`)
 - `updateMembership` — admin only: record a payment, comp, import, remove verification, or undo the latest entry; sets `account.isVerified` and `account.memberSince` on the listing. Date rules live in `src/shared-membership.ts`
-- `getMemberships` — owner or admin: plan, due date and payments for the given farm slugs, without the private notes. Owners can't read `memberships` directly. Feeds the farm page banner (`FarmMembership.vue`) and My Farms on `/profile`
+- `getMemberships` — owner or admin: plan, due date and payments for the given farm slugs, without the private notes. Owners can't read `memberships` directly. Feeds the farm page membership card (`FarmMembership.vue`) and My Farms on `/profile`
 - `setLocalEmail` / `verifyLocalEmail` — HMAC-verified local notification email flow for users without a Facebook email
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing
