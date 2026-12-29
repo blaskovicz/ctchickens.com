@@ -106,7 +106,8 @@ jobs:
       name: staging
       url: https://ct-chickens-staging.web.app
     runs-on: ubuntu-latest
-    needs: build
+    # The hosting rules name the sharePreview function, so it has to exist first.
+    needs: [build, deploy-functions]
     steps:
       - uses: actions/checkout@v4
 
@@ -154,6 +155,12 @@ jobs:
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      # The sharePreview function is only deployed from main, so previews go without it.
+      - name: Remove function rules from firebase.json
+        run: |
+          jq '.hosting.rewrites |= map(select(has("function") | not))' firebase.json > firebase.tmp.json
+          mv firebase.tmp.json firebase.json
 
       - name: Deploy preview channel
         id: deploy
