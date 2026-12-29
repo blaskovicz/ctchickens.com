@@ -18,6 +18,8 @@ import { CLASSIFIED_RENEWAL_WINDOW_DAYS, CLASSIFIED_CLEANUP_AFTER_DAYS } from '.
 import VerifiedBadge from '../components/VerifiedBadge.vue';
 import FeaturedBadge from '../components/FeaturedBadge.vue';
 import FoundingBreederBadge from '../components/FoundingBreederBadge.vue';
+import ShareModal from '../components/ShareModal.vue';
+import { classifiedLink } from '../composables/useFarmLink';
 
 const route = useRoute();
 const router = useRouter();
@@ -37,6 +39,7 @@ const showDiscardModal = ref(false);
 const showArchiveModal = ref(false);
 const showDeleteDraftModal = ref(false);
 const showMessageModal = ref(false);
+const showShare = ref(false);
 const isOpeningThread = ref(false);
 let unsubscribeClassified: (() => void) | null = null;
 
@@ -331,9 +334,13 @@ usePageTitle(() => {
 
     <div v-else>
       <!-- Back link + action buttons -->
-      <div class="d-flex justify-content-between align-items-center mb-4">
-        <BButton variant="outline-secondary" size="sm" to="/classified" :router-link="true">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+        <BButton variant="outline-secondary" size="sm" to="/classified" :router-link="true" class="me-auto">
           <i class="bi bi-arrow-left me-1"></i> All Classifieds
+        </BButton>
+
+        <BButton v-if="classified?.status === 'active'" variant="outline-primary" size="sm" @click="showShare = true">
+          <i class="bi bi-share-fill me-1"></i>Share
         </BButton>
 
         <!-- Owner or Admin actions -->
@@ -555,6 +562,14 @@ usePageTitle(() => {
         </div>
       </div>
     </div>
+
+    <ShareModal
+      v-if="classified?.status === 'active'"
+      v-model="showShare"
+      :name="classified.title"
+      :link="classifiedLink(docId)"
+      :event-params="{ classified_id: docId }"
+    />
 
     <!-- PUBLISH CONFIRMATION MODAL -->
     <BModal v-model="showPublishModal" title="Publish Classified?" @ok="handleApprove" :ok-disabled="isActing" ok-title="Publish Live" ok-variant="primary">

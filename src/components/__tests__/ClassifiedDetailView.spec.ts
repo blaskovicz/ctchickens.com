@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createStore } from 'vuex';
 import { createRouter, createWebHistory } from 'vue-router';
 import ClassifiedDetailView from '../../views/ClassifiedDetailView.vue';
+import ShareModal from '../ShareModal.vue';
 import type { Classified, DraftClassified } from '../../types';
 
 // ---------------------------------------------------------------------------
@@ -195,6 +196,23 @@ describe('ClassifiedDetailView', () => {
     wrappers.push(await mountDetail('draft-1', createMockStore({ user: { uid: 'owner-1' } }), null, makeDraft()));
     expect(document.title).toBe(`Classified${SITE}`);
     wrappers.forEach(w => w.unmount());
+  });
+
+  it('offers sharing on active classifieds only', async () => {
+    const owner = () => createMockStore({ user: { uid: 'owner-1' } });
+    const hasShare = (w: any) => w.findAll('button').some((b: any) => b.text() === 'Share');
+
+    const active = await mountDetail('classified-1', createMockStore(), makeClassified());
+    expect(hasShare(active)).toBe(true);
+    expect(active.findComponent(ShareModal).props()).toMatchObject({
+      name: '5 Silkie Hens Wanted',
+      link: 'https://ctchickens.com/classified/classified-1',
+      eventParams: { classified_id: 'classified-1' },
+    });
+    for (const status of ['expired', 'discarded'] as const) {
+      expect(hasShare(await mountDetail('classified-1', owner(), makeClassified({ status })))).toBe(false);
+    }
+    expect(hasShare(await mountDetail('draft-1', owner(), null, makeDraft()))).toBe(false);
   });
 
   it('owner sees Renew button when within 7 days of expiry and renewals remain', async () => {
