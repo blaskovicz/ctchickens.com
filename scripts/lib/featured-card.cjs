@@ -248,12 +248,9 @@ function buildSvg({
     : subtextY;
 
   // Footer link: the actual profile URL instead of just the generic domain.
-  // Must keep the "/#/" — the site uses hash-based routing (createWebHashHistory
-  // in src/router/index.ts), so the path-only form without the hash just
-  // redirects to the homepage instead of the profile.
   const footerLinkFontSize = 24;
   const footerLinkText = profilePath
-    ? truncateToWidth(`ctchickens.com/#/directory/${profilePath}`, {
+    ? truncateToWidth(`ctchickens.com/directory/${profilePath}`, {
         fontSize: footerLinkFontSize,
         maxWidth: W - LOGO_X - RIGHT_MARGIN - 320,
       })
@@ -328,7 +325,7 @@ function buildSvg({
 }
 
 function buildCaption(featured) {
-  const profileUrl = `ctchickens.com/#/directory/${featured.id}`;
+  const profileUrl = `ctchickens.com/directory/${featured.id}`;
   // Business name without the "(Owner Name)" suffix, same split FeaturedBreederBanner.vue uses.
   const displayName = featured.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || featured.name;
   return [
