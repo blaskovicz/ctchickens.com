@@ -31,7 +31,7 @@ Fixing this improves every directory link members share, and contest links are n
 - **Getting the app page:** staging and production share functions but can be on different builds. Fetch `/index.html` from the site that was asked, with a 3-second limit, then replace the tags. That file is static, so there is no loop.
 - **Which site:** read `x-forwarded-host`; the plain host is the function's own. Allow exact matches only: `ctchickens.com`, and the `web.app` and `firebaseapp.com` hosts of `ct-chickens` and `ct-chickens-staging`. Allow localhost only in the emulator.
 - **If the app page can't be fetched or the host is unknown:** redirect to `/<query>#/directory/<slug>`, or the classified equivalent. The homepage is static, and the old-link translation opens the right page. Use a relative address, built only from a known path and a validated ID.
-- **If the item is missing, not public or can't be looked up:** return the app page unchanged. The app decides what to show.
+- **If the item is missing, not public or can't be looked up within 3 seconds:** return the app page unchanged. The app decides what to show.
 - **Caching:** send `Cache-Control: private, no-cache`. A saved copy could name files that a deploy has removed. At our traffic the cost is still expected to be about nothing.
 
 ## What it may show

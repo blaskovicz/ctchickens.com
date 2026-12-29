@@ -153,6 +153,18 @@ describe('when there is nothing to show', () => {
     get.mockRejectedValueOnce(new Error('unavailable'));
     expect(await open('/directory/hilltop-hens')).toBe(APP_PAGE);
   });
+
+  it('does not wait for a lookup that hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      get.mockReturnValueOnce(new Promise(() => {}));
+      const page = open('/directory/hilltop-hens');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await page).toBe(APP_PAGE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('getting the app page', () => {

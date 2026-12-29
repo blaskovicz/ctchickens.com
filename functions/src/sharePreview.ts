@@ -9,7 +9,7 @@ const SITE_URL = 'https://ctchickens.com';
 const STAGING_HOSTS = ['ct-chickens-staging.web.app', 'ct-chickens-staging.firebaseapp.com'];
 const HOSTS = ['ctchickens.com', 'ct-chickens.web.app', 'ct-chickens.firebaseapp.com', ...STAGING_HOSTS];
 const IMAGE_HOSTS = ['firebasestorage.googleapis.com', 'lh3.googleusercontent.com'];
-const PAGE_TIMEOUT_MS = 3000;
+const TIMEOUT_MS = 3000;
 const MAX_DESCRIPTION_LENGTH = 200;
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -121,8 +121,17 @@ export function addPreview(html: string, preview: Preview, url: string): string 
   return page.replace('</head>', () => `  <meta property="og:url" content="${escapeHtml(url)}" />\n  </head>`);
 }
 
+/** Firestore waits up to a minute by default, and people are waiting for the page. */
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), TIMEOUT_MS);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function fetchAppPage(origin: string): Promise<string> {
-  const response = await fetch(`${origin}/index.html`, { signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+  const response = await fetch(`${origin}/index.html`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok) throw new Error(`The app page returned ${response.status}`);
   return response.text();
 }
@@ -151,7 +160,7 @@ export async function buildSharePage(
   try {
     const [html, preview] = await Promise.all([
       fetchAppPage(origin),
-      lookUp().catch((error) => {
+      withTimeout(lookUp()).catch((error) => {
         console.error('[sharePreview] Lookup failed', request.path, error);
         return null;
       }),

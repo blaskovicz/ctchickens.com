@@ -46,7 +46,7 @@ One pure function turns an old address into a new one. It runs where `openPlainF
 - Merge a query before the `#` with one after it. On duplicates the one after wins, so no value becomes a list.
 - Keep a second `#anchor` if there is one.
 - Accept only same-origin paths that don't start with `//`, including after backslashes are normalized. Anything else goes to `/`. An unsafe value passed to `replaceState` throws and would stop the app loading.
-- **Verification links carry an email address and a token.** Behind the `#`, those never reach server logs. Turn `/#/verify-email?uid=...` into `/verify-email#uid=...`, not into a query. `VerifyEmailView.vue` reads them from there, and still accepts a query. Clear them from the address bar after reading.
+- **Verification links carry an email address and a token.** Behind the `#`, those never reach server logs. Turn `/#/verify-email?uid=...` into `/verify-email#uid=...`, not into a query. The router then takes them out of the address, from the fragment or a query, before the page opens, and passes them to `VerifyEmailView.vue` through the browser's history state. Clearing them in the view would be too late, because tracking may already have run.
 - Keep generating verification links with `/#/`, for the same reason.
 - Page-view tracking must never send that email address or token. Today it does, through `to.fullPath`. Send only the path for that page.
 
