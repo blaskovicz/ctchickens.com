@@ -67,7 +67,7 @@ Remove `openPlainFarmLink` from `src/composables/useFarmLink.ts`, which does the
 ## Other places to update
 
 - `src/firebase-messaging-sw.ts`: falls back to `/#/inbox`.
-- `scripts/lib/featured-card.cjs`: prints a `/#/` address on the weekly card, and says it must stay. Edit this file, not the generated copy in `functions/src`. **The card must keep the old address until the new ones are live in production**, because functions deploy first. `/directory/<slug>` without the `#` already works there today, so it is safe to use now.
+- `scripts/lib/featured-card.cjs`: prints a `/#/` address on the weekly card, and says it must stay. Edit this file, not the generated copy in `functions/src`. `/directory/<slug>` already works in production, so the card can switch now.
 - `CLAUDE.md` and `PUSH_NOTIFICATIONS.md`: describe hash links.
 - Tests that use `createWebHashHistory`. Keep the `/#/` cases in `useMessageRenderer.spec.ts`, since old messages still contain them.
 
