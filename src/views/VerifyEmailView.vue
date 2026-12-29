@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
@@ -8,7 +8,6 @@ import {
   BContainer, BCard, BCardBody, BButton, BSpinner,
 } from 'bootstrap-vue-next';
 
-const route = useRoute();
 const router = useRouter();
 const store = useStore();
 const isLoggedIn = computed(() => store.getters.isLoggedIn);
@@ -18,7 +17,8 @@ const status = ref<VerifyStatus>('pending');
 const errorMessage = ref('');
 
 onMounted(async () => {
-  const { uid, email, ts, token } = route.query as Record<string, string>;
+  // The router moved these here from the link.
+  const { uid, email, ts, token } = (window.history.state?.verify ?? {}) as Record<string, string>;
 
   if (!uid || !email || !ts || !token) {
     errorMessage.value = 'Invalid verification link — one or more required parameters are missing.';

@@ -2,10 +2,8 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import HomeView from '../views/HomeView.vue';
 import DirectoryView from '../views/DirectoryView.vue';
 import ResourcesView from '../views/ResourcesView.vue';
+import VerifyEmailView from '../views/VerifyEmailView.vue';
 import { trackEvent } from '../firebase';
-import { openPlainFarmLink } from '../composables/useFarmLink';
-
-openPlainFarmLink();
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -101,7 +99,9 @@ const router = createRouter({
     {
       path: '/verify-email',
       name: 'verify-email',
-      component: () => import('../views/VerifyEmailView.vue')
+      // Not loaded separately: the address has to be cleared before Analytics starts, and
+      // reloading after a failed download would lose the token.
+      component: VerifyEmailView
     }
   ],
   scrollBehavior(to, from, savedPosition) {
@@ -127,6 +127,16 @@ const router = createRouter({
       });
     }
     return { top: 0 };
+  }
+});
+
+// Verification links carry an email address and a token. Take them out of the address before
+// anything can record it. VerifyEmailView reads them from the history state.
+router.beforeEach((to) => {
+  if (to.name === 'verify-email' && /[?#]/.test(to.fullPath)) {
+    // Not to.hash, which is already decoded and so loses a "+" in the email address.
+    const params = new URLSearchParams(to.fullPath.replace(/^[^?#]*[?#]/, '').replace('#', '&'));
+    return { name: 'verify-email', replace: true, state: { verify: Object.fromEntries(params) } };
   }
 });
 
