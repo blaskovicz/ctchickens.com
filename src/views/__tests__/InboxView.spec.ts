@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createStore } from 'vuex';
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import InboxView from '../InboxView.vue';
 
 // ---------------------------------------------------------------------------
@@ -62,7 +62,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes: [
     { path: '/inbox/:threadId?', name: 'inbox', component: InboxView },
   ],
