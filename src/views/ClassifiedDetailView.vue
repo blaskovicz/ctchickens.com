@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { formatRelativeTime } from '../composables/useBreederUtils';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
+import { usePageTitle } from '../composables/usePageTitle';
 import { useSupport } from '../composables/useSupport';
 import { db } from '../firebase';
 import {
@@ -308,6 +309,12 @@ const handleMessage = async (farmSlug?: string | null) => {
 };
 
 const activeData = computed(() => classified.value || draftClassified.value);
+
+usePageTitle(() => {
+  if (classified.value) return classified.value.title;
+  // Drafts are private, so they keep the general title.
+  return isLoading.value || isDraft.value ? null : 'Classified Not Found';
+});
 </script>
 
 <template>

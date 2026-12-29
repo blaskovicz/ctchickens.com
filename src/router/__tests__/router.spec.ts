@@ -1,16 +1,30 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createStore } from 'vuex';
+import { readFileSync } from 'node:fs';
 
 const { trackEvent, verifyLocalEmail } = vi.hoisted(() => ({ trackEvent: vi.fn(), verifyLocalEmail: vi.fn() }));
 vi.mock('../../firebase', () => ({ trackEvent, db: {}, auth: {}, storage: {}, functions: {} }));
 vi.mock('../../views/HomeView.vue', () => ({ default: { template: '<div>Home</div>' } }));
+vi.mock('../../components/BreederClassifiedsPreview.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('firebase/functions', () => ({ httpsCallable: () => verifyLocalEmail }));
 
 import router from '../index';
 
 const App = { template: '<router-view :key="$route.path" />' };
-const store = createStore({ getters: { isLoggedIn: () => false } });
+const farm = (id: string, name: string) => ({ id, name, location: '', selling: '', category: 'breeder', verified: false, reviews: [], contact_link: null, info_link: null });
+const store = createStore({
+  state: { breeders: [] as any[] },
+  mutations: { SET_BREEDERS: (state, breeders) => { state.breeders = breeders; } },
+  actions: { fetchDirectory: () => {} },
+  getters: {
+    isLoggedIn: () => false,
+    isAdmin: () => false,
+    currentUser: () => null,
+    allBreeders: (state) => state.breeders,
+    featuredBreeder: () => null,
+  },
+});
 const address = () => window.location.href.replace(window.location.origin, '');
 
 /** Follows a link the way the browser does when only the part after the "#" changes. */
@@ -84,6 +98,57 @@ describe('addresses', () => {
       expect(router.resolve(url).name).toBe('not-found');
     }
     expect(router.resolve('/directory/casita-farms/').params.slug).toBe('casita-farms');
+  });
+});
+
+describe('page titles', () => {
+  const SITE = ' | CT Backyard Chickens';
+  const farms = [farm('hilltop-hens', 'Hilltop Hens (Sam)'), farm('pond-place', 'Pond Place')];
+  let app: ReturnType<typeof mount>;
+  const open = async (url: string) => {
+    await router.push(url);
+    await flushPromises();
+    return document.title;
+  };
+
+  beforeEach(async () => {
+    store.commit('SET_BREEDERS', farms);
+    await router.push('/');
+    app = mount(App, { global: { plugins: [router, store] } });
+  });
+  afterEach(() => app.unmount());
+
+  it('gives every page its own title', async () => {
+    const pages = router.getRoutes().filter(r => r.name && r.name !== 'home');
+    expect(pages.filter(r => !r.meta.title)).toEqual([]);
+    expect(new Set(pages.map(r => r.meta.title)).size).toBe(pages.length);
+    expect(readFileSync('index.html', 'utf8')).toContain(`<title>${await open('/')}</title>`);
+    expect(await open('/legal')).toBe(`Terms and Privacy${SITE}`);
+    expect(await open('/nope')).toBe(`Page Not Found${SITE}`);
+  });
+
+  it('names the listing, without its owner', async () => {
+    expect(await open('/directory/hilltop-hens')).toBe(`Hilltop Hens${SITE}`);
+    expect(await open('/directory/pond-place')).toBe(`Pond Place${SITE}`);
+    expect(await open('/directory/pond-place?utm_source=flyer#gallery')).toBe(`Pond Place${SITE}`);
+    expect(await open('/directory/pond-place/flyer')).toBe(`Pond Place Flyer${SITE}`);
+    expect(await open('/directory/nobody')).toBe(`Member Not Found${SITE}`);
+    expect(await open('/legal')).toBe(`Terms and Privacy${SITE}`);
+  });
+
+  it('is general until the listing loads, and ignores one that loads too late', async () => {
+    store.commit('SET_BREEDERS', []);
+    expect(await open('/directory/pond-place')).toBe(`Directory Listing${SITE}`);
+    store.commit('SET_BREEDERS', farms);
+    await flushPromises();
+    expect(document.title).toBe(`Pond Place${SITE}`);
+
+    store.commit('SET_BREEDERS', []);
+    await open('/directory/hilltop-hens');
+    expect(await open('/legal')).toBe(`Terms and Privacy${SITE}`);
+    store.commit('SET_BREEDERS', farms);
+    await flushPromises();
+    expect(document.title).toBe(`Terms and Privacy${SITE}`);
   });
 });
 

@@ -57,7 +57,7 @@ const router = createRouter({
   routes: [
     { path: '/', component: { template: '<div />' } },
     { path: '/classified', component: { template: '<div />' } },
-    { path: '/classified/:docId', name: 'classified-detail', component: ClassifiedDetailView },
+    { path: '/classified/:docId', name: 'classified-detail', meta: { title: 'Classified' }, component: ClassifiedDetailView },
   ]
 });
 
@@ -184,6 +184,17 @@ describe('ClassifiedDetailView', () => {
     const wrapper = await mountDetail('nonexistent', store, null, null);
 
     expect(wrapper.text()).toContain('could not be found');
+  });
+
+  it('titles the page after the classified, but not after a draft', async () => {
+    const SITE = ' | CT Backyard Chickens';
+    const wrappers = [await mountDetail('classified-1', createMockStore(), makeClassified())];
+    expect(document.title).toBe(`5 Silkie Hens Wanted${SITE}`);
+    wrappers.push(await mountDetail('nonexistent', createMockStore(), null));
+    expect(document.title).toBe(`Classified Not Found${SITE}`);
+    wrappers.push(await mountDetail('draft-1', createMockStore({ user: { uid: 'owner-1' } }), null, makeDraft()));
+    expect(document.title).toBe(`Classified${SITE}`);
+    wrappers.forEach(w => w.unmount());
   });
 
   it('owner sees Renew button when within 7 days of expiry and renewals remain', async () => {

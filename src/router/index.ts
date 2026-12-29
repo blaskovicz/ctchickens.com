@@ -1,10 +1,15 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router';
 import HomeView from '../views/HomeView.vue';
 import DirectoryView from '../views/DirectoryView.vue';
 import ResourcesView from '../views/ResourcesView.vue';
 import VerifyEmailView from '../views/VerifyEmailView.vue';
 import { trackEvent } from '../firebase';
 import { openOldLink, translateOldLink } from '../composables/useOldLink';
+import { setPageTitle } from '../composables/usePageTitle';
+
+declare module 'vue-router' {
+  interface RouteMeta { title?: string }
+}
 
 openOldLink();
 
@@ -27,6 +32,7 @@ const router = createRouter({
     {
       path: '/directory',
       name: 'directory',
+      meta: { title: 'Directory' },
       component: DirectoryView
     },
     {
@@ -36,76 +42,91 @@ const router = createRouter({
     {
       path: '/resources',
       name: 'resources',
+      meta: { title: 'Resources' },
       component: ResourcesView
     },
     {
       path: '/get-listed/:slug?',
       name: 'get-listed',
+      meta: { title: 'Get Listed' },
       component: () => import('../views/BreederSignupView.vue')
     },
     {
       path: '/legal',
       name: 'legal',
+      meta: { title: 'Terms and Privacy' },
       component: () => import('../views/LegalView.vue')
     },
     {
       path: '/directory/:slug',
       name: 'breeder-profile',
+      meta: { title: 'Directory Listing' },
       component: () => import('../views/BreederProfileView.vue')
     },
     {
       path: '/directory/:slug/flyer',
       name: 'farm-flyer',
+      meta: { title: 'Flyer' },
       component: () => import('../views/FarmFlyerView.vue')
     },
     {
       path: '/directory/:slug/edit',
       name: 'breeder-edit',
+      meta: { title: 'Edit Profile' },
       component: () => import('../views/BreederEditView.vue')
     },
     {
       path: '/classified',
       name: 'classifieds',
+      meta: { title: 'Classifieds' },
       component: () => import('../views/ClassifiedsView.vue')
     },
     {
       path: '/classified/new',
       name: 'classified-new',
+      meta: { title: 'Post a Classified' },
       component: () => import('../views/NewClassifiedView.vue')
     },
     {
       path: '/classified/:docId',
       name: 'classified-detail',
+      meta: { title: 'Classified' },
       component: () => import('../views/ClassifiedDetailView.vue')
     },
     {
       path: '/inbox/:threadId?',
       name: 'inbox',
+      meta: { title: 'Inbox' },
       component: () => import('../views/InboxView.vue')
     },
     {
       path: '/admin/inbox',
       name: 'admin-inbox',
+      meta: { title: 'Admin Inbox' },
       component: () => import('../views/AdminInboxView.vue')
     },
     {
       path: '/admin/email',
       name: 'admin-email',
+      meta: { title: 'Admin Email' },
       component: () => import('../views/AdminEmailView.vue')
     },
     {
       path: '/admin/memberships',
       name: 'admin-memberships',
+      meta: { title: 'Memberships' },
       component: () => import('../views/AdminMembershipsView.vue')
     },
     {
       path: '/profile',
       name: 'user-profile',
+      meta: { title: 'My Profile' },
       component: () => import('../views/UserProfileView.vue')
     },
     {
       path: '/verify-email',
       name: 'verify-email',
+      meta: { title: 'Verify Email' },
       // Not loaded separately: the address has to be cleared before Analytics starts, and
       // reloading after a failed download would lose the token.
       component: VerifyEmailView
@@ -113,6 +134,7 @@ const router = createRouter({
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
+      meta: { title: 'Page Not Found' },
       component: () => import('../views/NotFoundView.vue')
     }
   ],
@@ -170,6 +192,11 @@ router.onError((error, to) => {
     try { trackEvent('chunk_load_error_reload', { path: to.fullPath }); } catch (_) {}
     window.location.assign(to.fullPath);
   }
+});
+
+router.afterEach((to, from, failure) => {
+  // A listing sets its own title, so leave it when only the query or anchor changed.
+  if (!failure && (from === START_LOCATION || to.path !== from.path)) setPageTitle(to.meta.title);
 });
 
 router.afterEach((to, from) => {
