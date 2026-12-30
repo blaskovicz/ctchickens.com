@@ -25,7 +25,7 @@ async function mountAt(component: any, path: string, props = {}, breeder: any = 
     ],
   });
   await router.push(path);
-  const store = createStore({ getters: { allBreeders: () => [breeder] } });
+  const store = createStore({ getters: { allBreeders: () => [breeder], directoryStatus: () => 'ready' } });
   const wrapper = mount(component, { props, global: { plugins: [router, store], stubs: { teleport: true } } });
   await flushPromises();
   return wrapper;

@@ -3,6 +3,7 @@
     import { useStore } from 'vuex';
     import { useRoute, useRouter } from 'vue-router';
     import type { Breeder } from '../types';
+    import DirectoryLoading from './DirectoryLoading.vue';
     import BreederGallery from './BreederGallery.vue';
     import VerifiedBadge from './VerifiedBadge.vue';
     import FoundingBreederBadge from './FoundingBreederBadge.vue';
@@ -20,7 +21,7 @@
     const selectedCategory = ref('');
     const showVerifiedOnly = ref(false);
     const breeders = computed(() => store.getters.allBreeders as Breeder[]);
-    const loading = computed(() => breeders.value.length === 0);    
+    const loading = computed(() => store.getters.directoryStatus !== 'ready');
 
     // The active tag lives in the URL (/directory?tag=duck) so tag links can be shared.
     const POPULAR_TAG_COUNT = 12;
@@ -216,8 +217,7 @@
               </div>
 
               <div class="text-center mt-2 small text-muted">
-                <span v-if="loading">Loading...</span>
-                <span v-else>
+                <span v-if="!loading">
                   Showing {{ filteredItems.length }} result{{ filteredItems.length !== 1 ? 's' : '' }}
                   <template v-if="activeTag">
                     tagged <strong>{{ activeTagLabel }}</strong>
@@ -229,12 +229,7 @@
             </div>
           </div>
           
-          <div v-if="loading" class="text-center py-5">
-            <div class="spinner-border text-primary" role="status">
-              <span class="visually-hidden">Loading...</span>
-            </div>
-            <p class="text-muted mt-2">Loading...</p>
-          </div>
+          <DirectoryLoading v-if="loading" />
           
           <div v-else class="table-responsive">
             <table class="table table-striped table-hover mb-0">

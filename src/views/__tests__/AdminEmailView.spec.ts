@@ -16,9 +16,12 @@ const docs: Record<string, any[]> = {
     { id: 'plain-farm', profile: { businessName: 'Plain Farm' }, account: {} },
   ],
 };
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  readOnce: async (name: string) => ({ docs: docs[name]!.map(d => ({ id: d.id, data: () => d })) }),
+}));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: any, name: string) => name,
-  getDocs: async (name: string) => ({ docs: docs[name]!.map(d => ({ id: d.id, data: () => d })) }),
 }));
 
 async function mountView() {

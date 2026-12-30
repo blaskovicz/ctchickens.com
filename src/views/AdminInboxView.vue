@@ -3,10 +3,13 @@ import { ref, computed, watch } from 'vue';
 import { useStore } from 'vuex';
 import { db } from '../firebase';
 import {
-  collection, getDocs, doc, deleteDoc,
-  serverTimestamp, updateDoc, getDoc,
+  collection, doc, deleteDoc,
+  serverTimestamp, updateDoc,
   query, collectionGroup, where, orderBy, writeBatch
 } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
+import AdminDenied from '../components/AdminDenied.vue';
+import LoadFailed from '../components/LoadFailed.vue';
 import { 
   useToast, 
   BButton, BCard, BListGroup, BListGroupItem, BModal, BSpinner, BBadge
@@ -26,6 +29,7 @@ const openSupportThreads = computed(() => supportThreads.value.filter(t => t.sta
 const liveSlugs = ref<Set<string>>(new Set()); // Track which drafts are already live
 const userProfiles = ref<Record<string, any>>({});
 const isFetching = ref(false);
+const loadFailed = ref(false);
 const isLoading = computed(() => !authReady.value || isFetching.value);
 
 // Modal state
@@ -36,23 +40,24 @@ const isProcessing = ref(false);
 const fetchData = async () => {
   if (!isAdmin.value) return;
   isFetching.value = true;
+  loadFailed.value = false;
   try {
     const [claimSnap, draftSnap, classifiedDraftSnap, supportSnap, flagSnap, directorySnap] =
       await Promise.all([
-        getDocs(collection(db, 'claim_requests')),
-        getDocs(collection(db, 'draft_profiles')),
-        getDocs(collection(db, 'draft_classifieds')),
-        getDocs(query(
+        readOnce(collection(db, 'claim_requests')),
+        readOnce(collection(db, 'draft_profiles')),
+        readOnce(collection(db, 'draft_classifieds')),
+        readOnce(query(
           collection(db, 'inquiry_threads'),
           where('type', '==', 'support'),
           orderBy('updatedAt', 'desc')
         )),
-        getDocs(query(
+        readOnce(query(
           collectionGroup(db, 'messages'),
           where('adminReviewStatus', '==', 'pending'),
           orderBy('createdAt', 'desc')
         )),
-        getDocs(collection(db, 'directory_members')),
+        readOnce(collection(db, 'directory_members')),
       ]);
 
     claims.value = claimSnap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -73,7 +78,7 @@ const fetchData = async () => {
     await Promise.all(
       [...uids].filter(uid => !userProfiles.value[uid]).map(async uid => {
         try {
-          const userDoc = await getDoc(doc(db, 'users', uid));
+          const userDoc = await readOnce(doc(db, 'users', uid));
           if (userDoc.exists()) userProfiles.value[uid] = userDoc.data();
         } catch (err) {
           console.warn(`Could not fetch profile for UID: ${uid}`, err);
@@ -82,6 +87,7 @@ const fetchData = async () => {
     );
   } catch (e: any) {
     create?.({ title: 'Error', body: `Fetch error: ${e.message}`, variant: 'danger' });
+    loadFailed.value = true;
   } finally {
     isFetching.value = false;
   }
@@ -141,7 +147,7 @@ const handleApprove = async () => {
       where('breederSlug', '==', selectedItem.value.businessSlug),
       where('participants', 'array-contains', 'admin')
     );
-    const threadsSnap = await getDocs(threadsQ);
+    const threadsSnap = await readOnce(threadsQ);
     if (!threadsSnap.empty) {
       const handoffBatch = writeBatch(db);
       threadsSnap.forEach(t => {
@@ -183,7 +189,7 @@ const handleRejectClaim = async (id: string) => {
 
 <template>
   <div class="container py-5">
-    <div v-if="!isAdmin" class="alert alert-warning">Access Denied. Admin only.</div>
+    <AdminDenied v-if="!isAdmin" />
     
     <div v-else>
       <div class="d-flex justify-content-between align-items-center mb-4">
@@ -196,6 +202,8 @@ const handleRejectClaim = async (id: string) => {
       <div v-if="isLoading" class="text-center py-5">
         <BSpinner variant="primary" />
       </div>
+
+      <LoadFailed v-else-if="loadFailed" />
 
       <div v-else class="row g-4">
         

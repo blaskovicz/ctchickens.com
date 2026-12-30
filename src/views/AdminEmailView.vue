@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useStore } from 'vuex';
 import { db, functions } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
+import AdminDenied from '../components/AdminDenied.vue';
+import LoadFailed from '../components/LoadFailed.vue';
 import { httpsCallable } from 'firebase/functions';
 import { marked } from 'marked';
 import { formatDistanceToNow } from 'date-fns';
@@ -43,6 +46,7 @@ type Row = UserRow | FarmRow;
 const allUsers = ref<UserRow[]>([]);
 const allFarms = ref<FarmRow[]>([]);
 const isLoading = ref(true);
+const loadFailed = ref(false);
 const isSending = ref(false);
 const showConfirm = ref(false);
 
@@ -199,10 +203,11 @@ const sendDisabled = computed(() => {
 const fetchData = async () => {
   if (!isAdmin.value) return;
   isLoading.value = true;
+  loadFailed.value = false;
 
   try {
     // Fetch all users
-    const usersSnap = await getDocs(collection(db, 'users'));
+    const usersSnap = await readOnce(collection(db, 'users'));
     const usersMap: Record<string, { email: string | null; displayName: string }> = {};
     allUsers.value = usersSnap.docs.map(d => {
       const data = d.data();
@@ -222,7 +227,7 @@ const fetchData = async () => {
     });
 
     // Fetch all farms
-    const farmsSnap = await getDocs(collection(db, 'directory_members'));
+    const farmsSnap = await readOnce(collection(db, 'directory_members'));
     allFarms.value = farmsSnap.docs.map(d => {
       const data = d.data();
       const ownerUid = (data.account?.ownerUid as string) || null;
@@ -245,13 +250,13 @@ const fetchData = async () => {
     });
   } catch (e: any) {
     create?.({ title: 'Error', body: `Failed to load data: ${e.message}`, variant: 'danger' });
+    loadFailed.value = true;
   } finally {
     isLoading.value = false;
   }
 };
 
 watch(isAdmin, (val) => { if (val) fetchData(); }, { immediate: true });
-onMounted(() => { if (isAdmin.value) fetchData(); });
 
 // --- Send ---
 const handleSend = async () => {
@@ -317,7 +322,7 @@ const handleSend = async () => {
 
 <template>
   <div class="container-fluid py-4 px-4">
-    <div v-if="!isAdmin" class="alert alert-warning">Access Denied. Admin only.</div>
+    <AdminDenied v-if="!isAdmin" />
 
     <div v-else>
       <div class="d-flex justify-content-between align-items-center mb-4">
@@ -330,6 +335,8 @@ const handleSend = async () => {
       <div v-if="isLoading" class="text-center py-5">
         <BSpinner variant="primary" />
       </div>
+
+      <LoadFailed v-else-if="loadFailed" />
 
       <div v-else class="row g-4">
 

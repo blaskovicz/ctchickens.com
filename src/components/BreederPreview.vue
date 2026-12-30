@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useStore } from 'vuex';
 import { useRouter } from 'vue-router';
 import type { Breeder } from '../types';
+import DirectoryLoading from './DirectoryLoading.vue';
 import VerifiedBadge from './VerifiedBadge.vue';
 import FoundingBreederBadge from './FoundingBreederBadge.vue';
 import ContactButton from './ContactButton.vue';
@@ -15,7 +16,7 @@ const router = useRouter();
 const { splitBreederName, generateSlug } = useBreederUtils();
 
 const breeders = computed(() => store.getters.allBreeders as Breeder[]);
-const loading = computed(() => breeders.value.length === 0 && !store.state.authReady);
+const loading = computed(() => store.getters.directoryStatus !== 'ready');
 
 const previewBreeders = computed(() => {
   return [...breeders.value]
@@ -39,11 +40,7 @@ const previewBreeders = computed(() => {
 
 <template>
   <div class="breeder-preview mt-4">
-    <div v-if="loading" class="text-center py-4">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Loading...</span>
-      </div>
-    </div>
+    <DirectoryLoading v-if="loading" />
     
     <div v-else class="table-responsive">
       <table class="table table-hover align-middle">

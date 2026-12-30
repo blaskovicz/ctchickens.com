@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { BBadge } from 'bootstrap-vue-next';
+import LoadFailed from './LoadFailed.vue';
 import VerifiedBadge from './VerifiedBadge.vue';
 import { fetchMemberships } from '../composables/useMemberships';
 import { useBreederUtils } from '../composables/useBreederUtils';
@@ -57,4 +58,5 @@ onMounted(() => {
       </router-link>
     </div>
   </div>
+  <LoadFailed v-else-if="store.getters.directoryStatus === 'failed'" />
 </template>

@@ -10,8 +10,8 @@ import type { Classified, DraftClassified } from '../../types';
 // Firebase mock — ClassifiedDetailView reads live from Firestore on mount.
 // We provide controlled snapshot data so tests don't hit the emulator.
 // ---------------------------------------------------------------------------
-const mockGetDoc = vi.fn();
-const mockOnSnapshot = vi.fn();
+const mockReadOnce = vi.fn();
+const mockListen = vi.fn();
 const mockAddDoc = vi.fn();
 const mockWriteBatch = vi.fn();
 
@@ -32,21 +32,24 @@ vi.mock('firebase/storage', () => ({
   deleteObject: (ref: any) => mockDeleteObject(ref),
 }));
 
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  listen: (ref: any, successCb: any, errCb: any) => mockListen(ref, successCb, errCb),
+  // query() is faked to return nothing, so no ref means a list.
+  readOnce: (ref?: any) => ref ? mockReadOnce(ref) : Promise.resolve({ docs: [] }),
+}));
 vi.mock('firebase/firestore', async (importOriginal) => {
   const actual: any = await importOriginal();
   return {
     ...actual,
     doc: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
     collection: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
-    getDoc: (ref: any) => mockGetDoc(ref),
-    onSnapshot: (ref: any, successCb: any, errCb: any) => mockOnSnapshot(ref, successCb, errCb),
     addDoc: (ref: any, data: any) => mockAddDoc(ref, data),
     serverTimestamp: vi.fn(() => new Date()),
     writeBatch: () => mockWriteBatch(),
     query: vi.fn(),
     where: vi.fn(),
     orderBy: vi.fn(),
-    getDocs: vi.fn(() => Promise.resolve({ docs: [] })),
   };
 });
 
@@ -118,11 +121,11 @@ const createMockStore = (opts: {
 
 /**
  * Mounts ClassifiedDetailView with the given docId param and store.
- * onSnapshot fires synchronously with the supplied snapshot value.
+ * listen fires synchronously with the supplied snapshot value.
  */
 async function mountDetail(docId: string, store: any, snapData: Classified | null, draftData: DraftClassified | null = null) {
-  // onSnapshot fires once with supplied data
-  mockOnSnapshot.mockImplementation((_ref: any, successCb: any, _errCb: any) => {
+  // listen fires once with supplied data
+  mockListen.mockImplementation((_ref: any, successCb: any, _errCb: any) => {
     if (snapData) {
       successCb({ exists: () => true, id: snapData.id, data: () => ({ ...snapData }) });
     } else {
@@ -131,8 +134,8 @@ async function mountDetail(docId: string, store: any, snapData: Classified | nul
     return vi.fn(); // unsubscribe
   });
 
-  // getDoc for the live doc (used for draft fallback check)
-  mockGetDoc.mockImplementation((ref: any) => {
+  // readOnce for the live doc (used for draft fallback check)
+  mockReadOnce.mockImplementation((ref: any) => {
     if (ref?.path?.startsWith('draft_classifieds')) {
       return Promise.resolve({
         exists: () => !!draftData,
@@ -427,11 +430,11 @@ describe('ClassifiedDetailView: canRenew logic', () => {
     classified: Classified
   ) => {
     const store = createMockStore({ user });
-    mockOnSnapshot.mockImplementation((_ref: any, successCb: any) => {
+    mockListen.mockImplementation((_ref: any, successCb: any) => {
       successCb({ exists: () => true, id: classified.id, data: () => ({ ...classified }) });
       return vi.fn();
     });
-    mockGetDoc.mockResolvedValue({ exists: () => true, id: classified.id, data: () => ({ ...classified }) });
+    mockReadOnce.mockResolvedValue({ exists: () => true, id: classified.id, data: () => ({ ...classified }) });
 
     await router.push(`/classified/${classified.id}`);
     await router.isReady();

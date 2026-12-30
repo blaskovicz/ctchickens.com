@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { db } from '../firebase';
-import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
+import LoadFailed from './LoadFailed.vue';
 import ClassifiedCard from './ClassifiedCard.vue';
 import type { Classified } from '../types';
 
 const classifieds = ref<Classified[]>([]);
 const isLoading = ref(true);
+const loadFailed = ref(false);
 
 onMounted(async () => {
   try {
@@ -16,10 +19,11 @@ onMounted(async () => {
       orderBy('created_at', 'desc'),
       limit(3)
     );
-    const snap = await getDocs(q);
+    const snap = await readOnce(q);
     classifieds.value = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Classified));
   } catch (e) {
     console.error('Error fetching recent classifieds:', e);
+    loadFailed.value = true;
   } finally {
     isLoading.value = false;
   }
@@ -43,7 +47,8 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="row g-4">
+      <LoadFailed v-if="loadFailed" />
+      <div v-else class="row g-4">
         <div v-for="item in classifieds" :key="item.id" class="col-md-4">
           <ClassifiedCard :item="item" />
         </div>

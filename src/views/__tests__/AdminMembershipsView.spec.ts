@@ -5,9 +5,12 @@ import { createStore } from 'vuex';
 const { call, docs } = vi.hoisted(() => ({ call: vi.fn(), docs: {} as Record<string, any[]> }));
 vi.mock('../../firebase', () => ({ db: {}, functions: {} }));
 vi.mock('firebase/functions', () => ({ httpsCallable: () => call }));
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  readOnce: async (name: string) => ({ docs: docs[name]!.map(d => ({ id: d.id, data: () => d })) }),
+}));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: any, name: string) => name,
-  getDocs: async (name: string) => ({ docs: docs[name]!.map(d => ({ id: d.id, data: () => d })) }),
 }));
 
 import AdminMembershipsView from '../AdminMembershipsView.vue';
@@ -16,7 +19,7 @@ const listing = (id: string, account: object) => ({ id, profile: { businessName:
 
 async function mountView(isAdmin = true) {
   const wrapper = mount(AdminMembershipsView, {
-    global: { plugins: [createStore({ getters: { isAdmin: () => isAdmin } })], stubs: { teleport: true, RouterLink: true } },
+    global: { plugins: [createStore({ getters: { isAdmin: () => isAdmin, authReady: () => true } })], stubs: { teleport: true, RouterLink: true } },
   });
   await flushPromises();
   return wrapper;
@@ -38,6 +41,14 @@ describe('AdminMembershipsView', () => {
     const w = await mountView(false);
     expect(w.text()).toContain('Access Denied');
     expect(w.text()).not.toContain('Memberships');
+  });
+
+  it('offers Try Again, not "Access Denied", when the account could not be loaded', () => {
+    const w = mount(AdminMembershipsView, {
+      global: { plugins: [createStore({ getters: { isAdmin: () => false, authReady: () => true, isLoggedIn: () => true } })], stubs: { teleport: true } },
+    });
+    expect(w.text()).toContain('Try Again');
+    expect(w.text()).not.toContain('Access Denied');
   });
 
   it('sets up only verified farms that have no record', async () => {

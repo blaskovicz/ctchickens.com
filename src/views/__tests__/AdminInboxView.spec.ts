@@ -34,6 +34,11 @@ function snapFor(path: string) {
   };
 }
 
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  // Only single documents have a path with an id, such as users/u1.
+  readOnce: (ref: any) => ref.path.includes('/') ? mockGetDoc(ref) : Promise.resolve(snapFor(ref.path)),
+}));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: any, name: string) => ({ path: name })),
   collectionGroup: vi.fn((_db: any, name: string) => ({ path: name })),
@@ -41,8 +46,6 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(() => ({})),
   orderBy: vi.fn(() => ({})),
   doc: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
-  getDocs: vi.fn((ref: any) => Promise.resolve(snapFor(ref.path))),
-  getDoc: (ref: any) => mockGetDoc(ref),
   updateDoc: (ref: any, data: any) => mockUpdateDoc(ref, data),
   deleteDoc: (ref: any) => mockDeleteDoc(ref),
   serverTimestamp: vi.fn(() => ({ _type: 'serverTimestamp' })),

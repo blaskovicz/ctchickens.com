@@ -9,10 +9,9 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { slug: 'pond-place' } }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() })
 }));
-vi.mock('firebase/firestore', async (original) => ({
-  ...(await original<typeof import('firebase/firestore')>()),
-  doc: (_db: unknown, collection: string) => ({ collection }),
-  getDoc: async (ref: { collection: string }) => ({
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  readOnce: async (ref: { collection: string }) => ({
     exists: () => ref.collection === 'directory_members',
     data: () => ({
       profile: { businessName: 'Pond Place', memberType: 'farm', town: 'Wilton', contactEmail: 'a@b.test', website: '' },
@@ -21,6 +20,10 @@ vi.mock('firebase/firestore', async (original) => ({
       account: { ownerUid: 'u1', status: 'published' }
     })
   }),
+}));
+vi.mock('firebase/firestore', async (original) => ({
+  ...(await original<typeof import('firebase/firestore')>()),
+  doc: (_db: unknown, collection: string) => ({ collection }),
   setDoc,
   serverTimestamp: () => 'now'
 }));

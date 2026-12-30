@@ -5,13 +5,15 @@ import { useStore } from 'vuex';
 import { db, storage, trackEvent } from '../firebase';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import ProfileImageEditor from '../components/ProfileImageEditor.vue';
+import LoadFailed from '../components/LoadFailed.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import { MAX_TAG_LENGTH, dedupeTags, normalizeTag, suggestTags, summarizeTags } from '../composables/useTags';
 import type { ProfileImageEditorExposed } from '../components/ProfileImageEditor.vue';
 import { 
-  doc, getDoc, setDoc, deleteDoc, serverTimestamp, writeBatch,
-  Timestamp, collection, query, where, orderBy, getDocs, limit
+  doc, setDoc, deleteDoc, serverTimestamp, writeBatch,
+  Timestamp, collection, query, where, orderBy, limit
 } from 'firebase/firestore';
+import { isRefused, readOnce } from '../firestoreReads';
 import { 
   useToast, 
   BAlert, BBadge, BButton, BCard, BFormInput, BFormTextarea, BSpinner, BModal, BFormSelect
@@ -33,6 +35,7 @@ const showDiscardModal = ref(false);
 const discardReason = ref('');
 const showPublishModal = ref(false);
 const error = ref<string | null>(null);
+const loadFailed = ref(false);
 const liveData = ref<any | null>(null); // Store the actual live document
 const initialData = ref<any | null>(null); // Store the initial form data for comparison
 const initialAdminFields = ref<any | null>(null); // Store the initial admin fields for comparison
@@ -111,7 +114,7 @@ async function pruneDraftProfileHistory(farmSlug: string) {
     orderBy('draft_meta.archivedAt', 'desc'),
     limit(100)
   );
-  const snap = await getDocs(q);
+  const snap = await readOnce(q);
   const toDelete = snap.docs.slice(10);
   await Promise.all(toDelete.map((d) => deleteDoc(d.ref)));
 }
@@ -127,7 +130,7 @@ const handleDiscard = async () => {
   isDiscarding.value = true;
   try {
     const draftRef = doc(db, 'draft_profiles', slug);
-    const draftSnap = await getDoc(draftRef);
+    const draftSnap = await readOnce(draftRef);
     if (draftSnap.exists() && isAdmin.value) {
       try {
         await recordDraftProfileHistory(slug, draftSnap.data() as Record<string, unknown>, {
@@ -202,7 +205,7 @@ onMounted(async () => {
   try {
     // 1. Fetch the LIVE data
     const docRef = doc(db, 'directory_members', slug);
-    const docSnap = await getDoc(docRef);
+    const docSnap = await readOnce(docRef);
 
     if (docSnap.exists()) {
       const data = docSnap.data();
@@ -227,7 +230,7 @@ onMounted(async () => {
 
     // 2. Check for an existing draft
     const draftRef = doc(db, 'draft_profiles', slug);
-    const draftSnap = await getDoc(draftRef);
+    const draftSnap = await readOnce(draftRef);
     
     if (draftSnap.exists()) {
       const draftData = draftSnap.data();
@@ -274,7 +277,8 @@ onMounted(async () => {
     initialAdminFields.value = JSON.parse(JSON.stringify(adminFields.value));
 
   } catch (e: any) {
-    error.value = e.message;
+    if (isRefused(e)) error.value = e.message;
+    else loadFailed.value = true;
   } finally {
     isLoading.value = false;
   }
@@ -529,7 +533,7 @@ const handleSave = async (): Promise<boolean> => {
     if (isAdmin.value) {
       let draftSnapshotForHistory: Record<string, unknown> | null = null;
       if (hasPendingDraft.value) {
-        const draftSnap = await getDoc(doc(db, 'draft_profiles', slug));
+        const draftSnap = await readOnce(doc(db, 'draft_profiles', slug));
         if (draftSnap.exists()) draftSnapshotForHistory = draftSnap.data() as Record<string, unknown>;
       }
       const livePayload = {
@@ -586,7 +590,8 @@ const handleSave = async (): Promise<boolean> => {
       }
 
       // REFRESH STORE: Update the local Vuex store with the newly published data.
-      await store.dispatch('fetchBreeder', slug);
+      // Already published, so failing to refresh isn't a publish error.
+      await store.dispatch('fetchBreeder', slug).catch(() => {});
 
       create?.({ body: "Changes published successfully!", variant: 'success' });
     } else {
@@ -654,6 +659,8 @@ const removeTag = (tag: string) => {
     <div v-if="isLoading" class="text-center py-5">
       <BSpinner variant="primary" />
     </div>
+
+    <LoadFailed v-else-if="loadFailed" />
 
     <BAlert v-else-if="error" :model-value="true" variant="danger">{{ error }}</BAlert>
 

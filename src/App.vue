@@ -10,7 +10,8 @@
   import ClaimBanner from './components/ClaimBanner.vue';
   import InquiryModal from './components/InquiryModal.vue';
   import { db, messaging } from './firebase';
-  import { collection, query, where, onSnapshot } from 'firebase/firestore';
+  import { collection, query, where } from 'firebase/firestore';
+  import { listen } from './firestoreReads';
   import { onMessage } from 'firebase/messaging';
 
   const store = useStore();
@@ -71,14 +72,14 @@
       where('participants', 'array-contains', uid)
     );
 
-    unreadUnsubscribe = onSnapshot(q, (snapshot) => {
+    unreadUnsubscribe = listen(q, (snapshot) => {
       let count = 0;
       snapshot.docs.forEach(doc => {
         const data = doc.data();
         count += data.unreadCount?.[uid] || 0;
       });
       totalUnread.value = count;
-    });
+    }, (err) => console.warn('Unread count unavailable:', err));
   };
 
   // Watch for global toasts from the store
@@ -132,9 +133,6 @@
 
   onMounted(async () => {
     await store.dispatch('initAuth');
-    if (user.value) {
-      setupUnreadListener(user.value.uid);
-    }
 
     // When the browser restores this page from bfcache (back/forward cache),
     // Vue does not re-mount — treat it like a fresh mount if a Firebase redirect

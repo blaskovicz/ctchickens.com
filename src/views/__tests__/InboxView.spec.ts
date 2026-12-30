@@ -39,14 +39,9 @@ vi.mock('../../composables/useSupport', () => ({
   useSupport: () => ({ contactSupport: vi.fn() }),
 }));
 
-vi.mock('firebase/firestore', () => ({
-  collection: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
-  doc: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
-  query: vi.fn((ref: any) => ref),
-  where: vi.fn(() => ({})),
-  orderBy: vi.fn(() => ({})),
-  or: vi.fn(() => ({})),
-  onSnapshot: vi.fn((ref: any, successCb: any) => {
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  listen: vi.fn((ref: any, successCb: any) => {
     if (ref.path === 'inquiry_threads') {
       successCb({ docs: threadDocs.map(d => ({ id: d.id, data: () => d })) });
     } else {
@@ -55,6 +50,14 @@ vi.mock('firebase/firestore', () => ({
     }
     return vi.fn(); // unsubscribe
   }),
+}));
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
+  doc: vi.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') })),
+  query: vi.fn((ref: any) => ref),
+  where: vi.fn(() => ({})),
+  orderBy: vi.fn(() => ({})),
+  or: vi.fn(() => ({})),
   updateDoc: (ref: any, data: any) => mockUpdateDoc(ref, data),
   serverTimestamp: vi.fn(() => ({ _type: 'serverTimestamp' })),
   runTransaction: vi.fn(),
