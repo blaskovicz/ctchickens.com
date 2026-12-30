@@ -8,13 +8,14 @@ import { maybeReopenSupportThread } from './threadHelpers';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import { sendMembershipReminders } from './membershipReminders';
+import { buildSharePage, CATEGORY_LABELS } from './sharePreview';
 import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { beforeUserCreated } from 'firebase-functions/v2/identity';
 import { defineSecret } from 'firebase-functions/params';
@@ -825,13 +826,6 @@ export const onInquiryThreadCreated = onDocumentCreated(
     }
   }
 );
-
-const CATEGORY_LABELS: Record<string, string> = {
-  iso: 'In Search Of',
-  for_sale: 'For Sale',
-  rehoming: 'Rehoming',
-  hatching_eggs: 'Hatching Eggs',
-};
 
 // Emails admins when a new draft_classified is submitted for review.
 export const onDraftClassifiedCreated = onDocumentCreated(
@@ -1771,5 +1765,23 @@ export const verifyUploadedImage = onObjectFinalized(
     }
   }
 );
+
+// Hosting sends /directory/<slug> and /classified/<docId> here, so shared links get their own
+// preview. No App Check: Facebook can't send it.
+export const sharePreview = onRequest({ invoker: 'public', maxInstances: 10 }, async (req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.set('Allow', 'GET, HEAD').status(405).end();
+    return;
+  }
+  // A saved copy could name files that a later deploy has removed.
+  res.set('Cache-Control', 'private, no-cache');
+  const page = await buildSharePage(db, {
+    host: req.get('x-forwarded-host'), // the plain host is this function's own
+    path: req.path,
+    query: req.originalUrl.match(/\?.*$/)?.[0] ?? '',
+  });
+  if ('redirect' in page) res.redirect(page.redirect);
+  else res.type('html').send(page.html);
+});
 
 export { postWeeklyFeaturedMember } from './weeklyFeaturedPost';

@@ -26,7 +26,7 @@ const messaging = getMessaging(app);
 onBackgroundMessage(messaging, (payload) => {
   const title = payload.notification?.title ?? 'New message';
   const body = payload.notification?.body ?? '';
-  const link = (payload.data as Record<string, string> | undefined)?.link ?? '/#/inbox';
+  const link = (payload.data as Record<string, string> | undefined)?.link ?? '/inbox';
 
   self.registration.showNotification(title, {
     body,
@@ -40,7 +40,7 @@ onBackgroundMessage(messaging, (payload) => {
 self.addEventListener('notificationclick', (event) => {
   const e = event as NotificationEvent;
   e.notification.close();
-  const link: string = (e.notification.data as { link?: string } | null)?.link ?? '/#/inbox';
+  const link: string = (e.notification.data as { link?: string } | null)?.link ?? '/inbox';
 
   e.waitUntil(
     (self as unknown as ServiceWorkerGlobalScope).clients

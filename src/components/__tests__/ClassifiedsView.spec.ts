@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createStore } from 'vuex';
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import ClassifiedsView from '../../views/ClassifiedsView.vue';
 import type { Classified, DraftClassified } from '../../types';
 
 // Router stub — ClassifiedsView uses useRouter().push()
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes: [
     { path: '/', component: { template: '<div />' } },
     { path: '/classified/new', component: { template: '<div />' } },

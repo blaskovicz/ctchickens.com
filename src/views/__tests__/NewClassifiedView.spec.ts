@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createStore } from 'vuex';
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
 import NewClassifiedView from '../NewClassifiedView.vue';
 
 const mockDeleteObject = vi.fn((_ref?: any) => Promise.resolve());
@@ -27,7 +27,7 @@ vi.mock('../../composables/useImageUtils', () => ({
 }));
 
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes: [
     { path: '/classified', component: { template: '<div />' } },
     { path: '/classified/new', component: { template: '<div />' } },

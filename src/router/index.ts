@@ -1,19 +1,29 @@
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router';
 import HomeView from '../views/HomeView.vue';
 import DirectoryView from '../views/DirectoryView.vue';
 import ResourcesView from '../views/ResourcesView.vue';
+import VerifyEmailView from '../views/VerifyEmailView.vue';
 import { trackEvent } from '../firebase';
-import { openPlainFarmLink } from '../composables/useFarmLink';
+import { openOldLink, translateOldLink } from '../composables/useOldLink';
+import { setPageTitle } from '../composables/usePageTitle';
 
-openPlainFarmLink();
+declare module 'vue-router' {
+  interface RouteMeta { title?: string }
+}
+
+openOldLink();
 
 const router = createRouter({
-  history: createWebHashHistory(),
+  history: createWebHistory(),
   routes: [
     {
       path: '/',
       name: 'home',
       component: HomeView
+    },
+    {
+      path: '/index.html',
+      redirect: '/'
     },
     {
       path: '/about',
@@ -22,6 +32,7 @@ const router = createRouter({
     {
       path: '/directory',
       name: 'directory',
+      meta: { title: 'Directory' },
       component: DirectoryView
     },
     {
@@ -31,77 +42,100 @@ const router = createRouter({
     {
       path: '/resources',
       name: 'resources',
+      meta: { title: 'Resources' },
       component: ResourcesView
     },
     {
       path: '/get-listed/:slug?',
       name: 'get-listed',
+      meta: { title: 'Get Listed' },
       component: () => import('../views/BreederSignupView.vue')
     },
     {
       path: '/legal',
       name: 'legal',
+      meta: { title: 'Terms and Privacy' },
       component: () => import('../views/LegalView.vue')
     },
     {
       path: '/directory/:slug',
       name: 'breeder-profile',
+      meta: { title: 'Directory Listing' },
       component: () => import('../views/BreederProfileView.vue')
     },
     {
       path: '/directory/:slug/flyer',
       name: 'farm-flyer',
+      meta: { title: 'Flyer' },
       component: () => import('../views/FarmFlyerView.vue')
     },
     {
       path: '/directory/:slug/edit',
       name: 'breeder-edit',
+      meta: { title: 'Edit Profile' },
       component: () => import('../views/BreederEditView.vue')
     },
     {
       path: '/classified',
       name: 'classifieds',
+      meta: { title: 'Classifieds' },
       component: () => import('../views/ClassifiedsView.vue')
     },
     {
       path: '/classified/new',
       name: 'classified-new',
+      meta: { title: 'Post a Classified' },
       component: () => import('../views/NewClassifiedView.vue')
     },
     {
       path: '/classified/:docId',
       name: 'classified-detail',
+      meta: { title: 'Classified' },
       component: () => import('../views/ClassifiedDetailView.vue')
     },
     {
       path: '/inbox/:threadId?',
       name: 'inbox',
+      meta: { title: 'Inbox' },
       component: () => import('../views/InboxView.vue')
     },
     {
       path: '/admin/inbox',
       name: 'admin-inbox',
+      meta: { title: 'Admin Inbox' },
       component: () => import('../views/AdminInboxView.vue')
     },
     {
       path: '/admin/email',
       name: 'admin-email',
+      meta: { title: 'Admin Email' },
       component: () => import('../views/AdminEmailView.vue')
     },
     {
       path: '/admin/memberships',
       name: 'admin-memberships',
+      meta: { title: 'Memberships' },
       component: () => import('../views/AdminMembershipsView.vue')
     },
     {
       path: '/profile',
       name: 'user-profile',
+      meta: { title: 'My Profile' },
       component: () => import('../views/UserProfileView.vue')
     },
     {
       path: '/verify-email',
       name: 'verify-email',
-      component: () => import('../views/VerifyEmailView.vue')
+      meta: { title: 'Verify Email' },
+      // Not loaded separately: the address has to be cleared before Analytics starts, and
+      // reloading after a failed download would lose the token.
+      component: VerifyEmailView
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      meta: { title: 'Page Not Found' },
+      component: () => import('../views/NotFoundView.vue')
     }
   ],
   scrollBehavior(to, from, savedPosition) {
@@ -130,15 +164,47 @@ const router = createRouter({
   }
 });
 
+router.beforeEach((to) => {
+  const oldLink = translateOldLink(to.fullPath);
+  const address = oldLink ?? to.fullPath;
+  const { name, path, query, hash } = router.resolve(address);
+
+  // Verification links carry an email address and a token. Take them out of the address before
+  // anything can record it. VerifyEmailView reads them from the history state.
+  if (name === 'verify-email' && /[?#]/.test(address)) {
+    // Not the parsed hash, which is already decoded and so loses a "+" in the email address.
+    const params = new URLSearchParams(address.replace(/^[^?#]*[?#]/, '').replace('#', '&'));
+    return { name, replace: true, state: { verify: Object.fromEntries(params) } };
+  }
+  // An old link followed while the site is open. Replacing it keeps Back working.
+  if (oldLink) return { path, query, hash, replace: true };
+});
+
+const reloadKey = (path: string) => `chunk-error-reload:${path}`;
+
 router.onError((error, to) => {
   const isChunkLoadError =
     error.message.includes('Failed to fetch dynamically imported module') ||
     error.message.includes('Importing a module script failed') ||
     error.message.includes('Unable to preload CSS');
-  if (isChunkLoadError) {
+  // Once per page until it opens, so an out-of-date copy of the site can't reload forever.
+  const key = reloadKey(to.path);
+  if (isChunkLoadError && !sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
     try { trackEvent('chunk_load_error_reload', { path: to.fullPath }); } catch (_) {}
-    window.location.href = '/#' + to.fullPath;
+    // Assigning the current address only scrolls when it has an anchor.
+    if (window.location.href === window.location.origin + to.fullPath) window.location.reload();
+    else window.location.assign(to.fullPath);
   }
+});
+
+router.afterEach((to, _from, failure) => {
+  if (!failure) sessionStorage.removeItem(reloadKey(to.path));
+});
+
+router.afterEach((to, from, failure) => {
+  // A listing sets its own title, so leave it when only the query or anchor changed.
+  if (!failure && (from === START_LOCATION || to.path !== from.path)) setPageTitle(to.meta.title);
 });
 
 router.afterEach((to, from) => {

@@ -7,6 +7,7 @@ import type { Breeder } from '../types';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import FarmQrCode from '../components/FarmQrCode.vue';
 import { farmLink, farmQrLink } from '../composables/useFarmLink';
+import { usePageTitle } from '../composables/usePageTitle';
 import { dedupeTags } from '../composables/useTags';
 import { generateSlug, splitBreederName } from '../composables/useBreederUtils';
 import { trackEvent } from '../firebase';
@@ -39,6 +40,11 @@ const density = computed(() => {
   const amount = selling.value.length + tags.value.length * 20;
   if (showTabs.value || amount > (pictures.value.length > 0 ? 80 : 220)) return 'flyer-compact';
   return amount > 120 ? 'flyer-medium' : '';
+});
+
+usePageTitle(() => {
+  if (breeder.value) return `${name.value.main} Flyer`;
+  return breeders.value.length > 0 ? 'Member Not Found' : null;
 });
 
 const link = computed(() => (breeder.value ? farmLink(breeder.value) : ''));

@@ -18,6 +18,7 @@ import VerifiedMemberLink from '../components/VerifiedMemberLink.vue';
 import FarmMembership from '../components/FarmMembership.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import { useBreederUtils, formatRelativeTime } from '../composables/useBreederUtils';
+import { usePageTitle } from '../composables/usePageTitle';
 import { useSupport } from '../composables/useSupport';
 import { BButton } from 'bootstrap-vue-next';
 
@@ -66,6 +67,11 @@ const breeder = computed(() => {
 
   // No longer blocking unverified profiles from public view.
   return found;
+});
+
+usePageTitle(() => {
+  if (breeder.value) return splitBreederName(breeder.value.name).main;
+  return store.getters.allBreeders.length > 0 ? 'Member Not Found' : null;
 });
 
 const fetchOwnerProfile = async () => {

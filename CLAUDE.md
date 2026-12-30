@@ -26,7 +26,7 @@ npm run test -- --grep "test name"    # Run matching tests
 
 ## Architecture
 
-**Vue 3 SPA** backed by **Firebase** (Firestore, Auth, Storage, Cloud Functions). Hash-based routing for static hosting compatibility.
+**Vue 3 SPA** backed by **Firebase** (Firestore, Auth, Storage, Cloud Functions). Page addresses are plain paths (`createWebHistory`), and Firebase Hosting serves `index.html` for them.
 
 ### Firebase Collections
 
@@ -101,6 +101,9 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing
 
+**HTTPS functions:**
+- `sharePreview` — public: Hosting sends `/directory/:slug` and `/classified/:docId` here. Returns the site's own `index.html` with that item's title, description and photo in the preview tags, because Facebook doesn't run JavaScript. If it can't fetch the page, it redirects to the `/#/` address, which is static. Logic in `src/sharePreview.ts`. To remove it, take the rewrites out of `firebase.json` and promote production first
+
 **Identity trigger:**
 - `verifyFacebookEmailOnCreate` — blocking function that sets `emailVerified: true` for Facebook OAuth users at creation time (Facebook omits the OIDC claim)
 
@@ -124,7 +127,12 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 /verify-email          → VerifyEmailView (HMAC token from email link)
 /resources             → ResourcesView
 /legal                 → LegalView
+(anything else)        → NotFoundView
 ```
+
+**Old links:** addresses used to look like `/#/directory/<slug>`, and emails, push messages and chats still contain them. `src/composables/useOldLink.ts` translates them, both before the router starts and in `router.beforeEach`. Verification emails keep using `/#/` on purpose: the browser never sends what follows a `#`, so the email address and token stay out of server logs.
+
+**Titles:** every route has a `meta.title`. Pages that show one item use `usePageTitle` to show its name.
 
 ### Key Types (`src/types.ts`)
 
