@@ -54,7 +54,7 @@ Remove `openPlainFarmLink` from `src/composables/useFarmLink.ts`, which does the
 
 ## Page titles
 
-- Format: "<page> | CT Backyard Chickens". The homepage keeps its current title.
+- Format: "<page> | CT Backyard Chickens". The homepage is "Connecticut Backyard Chickens | Local Breeders, Classifieds & Resources", in `index.html` (`<title>` and `og:title`) and `usePageTitle.ts`.
 - Fixed pages take theirs from the route, set in `router.afterEach`. Skip this when only the query or anchor changed, except on first load, so a listing's title isn't reset.
 - Listing, flyer and classified pages show a generic title until the data loads, then the item's name, or "not found". Set it with a watcher that stops when the view closes, so late data can't title the wrong page.
 - Private pages (inbox, profile, admin, edit, get-listed, verify-email) use fixed titles with no names or draft details.

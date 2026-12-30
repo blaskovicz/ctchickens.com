@@ -1,7 +1,7 @@
 import { watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-const HOME_TITLE = 'Connecticut Backyard Chickens | Breeder Directory';
+const HOME_TITLE = 'Connecticut Backyard Chickens | Local Breeders, Classifieds & Resources';
 
 /** The function that builds link previews uses the same format (functions/src/sharePreview.ts). */
 export const setPageTitle = (page?: string): void => {

@@ -122,7 +122,8 @@ describe('page titles', () => {
     const pages = router.getRoutes().filter(r => r.name && r.name !== 'home');
     expect(pages.filter(r => !r.meta.title)).toEqual([]);
     expect(new Set(pages.map(r => r.meta.title)).size).toBe(pages.length);
-    expect(readFileSync('index.html', 'utf8')).toContain(`<title>${await open('/')}</title>`);
+    const html = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html');
+    expect(html.title).toBe(await open('/'));
     expect(await open('/legal')).toBe(`Terms and Privacy${SITE}`);
     expect(await open('/nope')).toBe(`Page Not Found${SITE}`);
   });
