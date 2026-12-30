@@ -198,3 +198,21 @@ describe('getting the app page', () => {
     expect(siteOrigin('localhost.evil.example')).toBeNull();
   });
 });
+
+
+describe('hosting rules', () => {
+  it('sends only listing and classified addresses to the function', () => {
+    const { rewrites } = JSON.parse(readFileSync('firebase.json', 'utf8')).hosting;
+    // The first match wins. These rules only use "*" (one part of the path) and "**" (anything).
+    const matches = (source: string, path: string) =>
+      new RegExp(`^${source.replace(/\*+/g, (stars) => (stars === '**' ? '.*' : '[^/]+'))}$`).test(path);
+    const target = (path: string) => {
+      const rule = rewrites.find(({ source }: { source: string }) => matches(source, path));
+      return rule.function?.functionId ?? rule.destination;
+    };
+    for (const path of ['/directory/hilltop-hens', '/classified/abc']) expect(target(path)).toBe('sharePreview');
+    for (const path of ['/', '/directory', '/directory/hilltop-hens/edit', '/directory/hilltop-hens/flyer', '/classified', '/classified/new', '/inbox/abc']) {
+      expect(target(path)).toBe('/index.html');
+    }
+  });
+});

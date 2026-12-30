@@ -180,18 +180,26 @@ router.beforeEach((to) => {
   if (oldLink) return { path, query, hash, replace: true };
 });
 
+const reloadKey = (path: string) => `chunk-error-reload:${path}`;
+
 router.onError((error, to) => {
   const isChunkLoadError =
     error.message.includes('Failed to fetch dynamically imported module') ||
     error.message.includes('Importing a module script failed') ||
     error.message.includes('Unable to preload CSS');
-  // Once per page, so an out-of-date copy of the site can't reload forever.
-  const key = `chunk-error-reload:${to.path}`;
+  // Once per page until it opens, so an out-of-date copy of the site can't reload forever.
+  const key = reloadKey(to.path);
   if (isChunkLoadError && !sessionStorage.getItem(key)) {
     sessionStorage.setItem(key, '1');
     try { trackEvent('chunk_load_error_reload', { path: to.fullPath }); } catch (_) {}
-    window.location.assign(to.fullPath);
+    // Assigning the current address only scrolls when it has an anchor.
+    if (window.location.href === window.location.origin + to.fullPath) window.location.reload();
+    else window.location.assign(to.fullPath);
   }
+});
+
+router.afterEach((to, _from, failure) => {
+  if (!failure) sessionStorage.removeItem(reloadKey(to.path));
 });
 
 router.afterEach((to, from, failure) => {

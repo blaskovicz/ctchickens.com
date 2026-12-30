@@ -156,16 +156,51 @@ describe('page titles', () => {
 describe('a page that fails to download', () => {
   afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
+  const assign = vi.fn();
+  const reload = vi.fn();
+  let online = false;
+  const Page = { template: '<div />' };
+  const addPage = (path: string) => router.addRoute({
+    path,
+    component: () => online ? Promise.resolve(Page) : Promise.reject(new Error('Failed to fetch dynamically imported module')),
+  });
+  const visit = (address: string) => router.push(address).catch(() => {});
+  const stubLocation = (href = window.location.href) =>
+    vi.stubGlobal('location', { ...window.location, origin: window.location.origin, href, assign, reload });
+
+  beforeEach(() => { vi.clearAllMocks(); online = false; });
+
   it('reloads once per page', async () => {
-    const assign = vi.fn();
-    vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign });
-    const fail = (path: string) => {
-      router.addRoute({ path, component: () => Promise.reject(new Error('Failed to fetch dynamically imported module')) });
-      return router.push(`${path}?a=b`).catch(() => {});
-    };
-    await fail('/broken');
-    await fail('/broken');
-    await fail('/broken-too');
+    stubLocation();
+    addPage('/broken');
+    addPage('/broken-too');
+    await visit('/broken?a=b');
+    await visit('/broken?a=b');
+    await visit('/broken-too?a=b');
     expect(assign.mock.calls).toEqual([['/broken?a=b'], ['/broken-too?a=b']]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('can reload again after the page has opened', async () => {
+    stubLocation();
+    const removePage = addPage('/flaky');
+    await visit('/flaky');
+    online = true;
+    await visit('/flaky');
+    expect(router.currentRoute.value.path).toBe('/flaky');
+    await visit('/legal');
+    online = false;
+    removePage();
+    addPage('/flaky'); // A later deploy: the page has to be downloaded again.
+    await visit('/flaky');
+    expect(assign.mock.calls).toEqual([['/flaky'], ['/flaky']]);
+  });
+
+  it('reloads an address with an anchor that is already open', async () => {
+    stubLocation(`${window.location.origin}/anchored#part`);
+    addPage('/anchored');
+    await visit('/anchored#part');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(assign).not.toHaveBeenCalled();
   });
 });
