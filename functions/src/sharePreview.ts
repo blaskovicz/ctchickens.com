@@ -4,6 +4,7 @@
  * description and photo in the preview tags.
  */
 import type { Firestore, Timestamp } from 'firebase-admin/firestore';
+import { fetchImageSize, type ImageSize } from './imageSize';
 
 const SITE_URL = 'https://ctchickens.com';
 const STAGING_HOSTS = ['ct-chickens-staging.web.app', 'ct-chickens-staging.firebaseapp.com'];
@@ -23,6 +24,8 @@ export interface Preview {
   title: string;
   description: string;
   image: string | null;
+  /** Facebook leaves the photo out of a link's first share unless it knows the size. */
+  imageSize?: ImageSize | null;
 }
 
 /** Where to fetch the app page from, or null if the request didn't come through our hosting. */
@@ -117,7 +120,16 @@ export function addPreview(html: string, preview: Preview, url: string): string 
     page = set(page, /(<meta name="description" content=")[^"]*(")/, preview.description);
     page = set(page, /(<meta property="og:description" content=")[^"]*(")/, preview.description);
   }
-  if (preview.image) page = set(page, /(<meta property="og:image" content=")[^"]*(")/, preview.image);
+  if (preview.image) {
+    page = page.replace(/\s*<meta property="og:image:(width|height)"[^>]*>/g, ''); // the default picture's
+    page = set(page, /(<meta property="og:image" content=")[^"]*(")/, preview.image);
+    if (preview.imageSize) {
+      const { width, height } = preview.imageSize;
+      page = page.replace(/<meta property="og:image"[^>]*>/, (tag) =>
+        [tag, `<meta property="og:image:width" content="${width}" />`, `<meta property="og:image:height" content="${height}" />`].join('\n    ')
+      );
+    }
+  }
   return page.replace('</head>', () => `  <meta property="og:url" content="${escapeHtml(url)}" />\n  </head>`);
 }
 
@@ -156,14 +168,18 @@ export async function buildSharePage(
     const snap = await db.collection(section === 'directory' ? 'directory_members' : 'classifieds').doc(id).get();
     return section === 'directory' ? listingPreview(snap.data()) : classifiedPreview(snap.data());
   };
+  const addImageSize = async (preview: Preview | null): Promise<Preview | null> =>
+    preview?.image ? { ...preview, imageSize: await fetchImageSize(preview.image) } : preview;
 
   try {
     const [html, preview] = await Promise.all([
       fetchAppPage(origin),
-      withTimeout(lookUp()).catch((error) => {
-        console.error('[sharePreview] Lookup failed', request.path, error);
-        return null;
-      }),
+      withTimeout(lookUp())
+        .catch((error) => {
+          console.error('[sharePreview] Lookup failed', request.path, error);
+          return null;
+        })
+        .then(addImageSize),
     ]);
     if (!preview) return { html };
     const site = STAGING_HOSTS.includes(request.host!) ? origin : SITE_URL;

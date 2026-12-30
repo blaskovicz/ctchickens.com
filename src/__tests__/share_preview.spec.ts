@@ -1,6 +1,7 @@
 /** Link previews, run against a small in-memory Firestore. No emulator needed. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fetchImageSize, readImageSize } from '../../functions/src/imageSize';
 import { addPreview, buildSharePage, plainText, siteOrigin } from '../../functions/src/sharePreview';
 
 const APP_PAGE = readFileSync('index.html', 'utf8');
@@ -40,6 +41,7 @@ const tags = (html: string) => {
     description: content('meta[name="description"]'),
     ogDescription: content('meta[property="og:description"]'),
     image: content('meta[property="og:image"]'),
+    size: [...page.querySelectorAll('meta[property^="og:image:"]')].map((tag) => tag.getAttribute('content')).join('x'),
     url: content('meta[property="og:url"]'),
   };
 };
@@ -67,6 +69,7 @@ describe('what a preview shows', () => {
       description: 'Supplier in Storrs, CT. Feed and bedding',
       ogDescription: 'Supplier in Storrs, CT. Feed and bedding',
       image: LOGO,
+      size: '',
       url: 'https://ctchickens.com/directory/hilltop-hens',
     });
     expect(html).toContain('<div id="app"></div>');
@@ -122,6 +125,94 @@ describe('what a preview shows', () => {
     expect(tags(await open('/directory/hilltop-hens'))).toMatchObject({
       title: 'Hilltop Hens | CT Backyard Chickens', description: standard.description, image: standard.image,
     });
+  });
+});
+
+describe('the photo size', () => {
+  const png = (width: number, height: number) => {
+    const file = Buffer.alloc(33);
+    file.write('\x89PNG\r\n\x1a\n', 'latin1');
+    file.writeUInt32BE(width, 16);
+    file.writeUInt32BE(height, 20);
+    return file;
+  };
+  const jpeg = (width: number, height: number, frame = 0xc0) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt16BE(height, 0);
+    size.writeUInt16BE(width, 2);
+    const thumbnail = Buffer.from([0xff, 0xe1, 0, 10, 0xff, 0xc0, 0, 17, 8, 0, 1, 0]); // must be skipped
+    const table = Buffer.from([0xff, 0xc4, 0, 3, 0]); // looks like a frame, but isn't one
+    return Buffer.concat([Buffer.from([0xff, 0xd8]), thumbnail, table, Buffer.from([0xff, 0xff, frame, 0, 17, 8]), size, Buffer.alloc(10)]);
+  };
+  const photos = (file: Buffer | string, status = 206) => {
+    fetchPage.mockImplementation(async (url: string) =>
+      url.endsWith('/index.html') ? new Response(APP_PAGE) : new Response(file as BodyInit, { status }));
+  };
+  // Sizes are remembered by address, so each test uses its own.
+  let count = 0;
+  const useNewPhoto = () => {
+    const url = `https://lh3.googleusercontent.com/size-${++count}`;
+    docs['classifieds/abc'] = classified({ image_url: url });
+    return url;
+  };
+
+  it('reads JPEG and PNG files, and nothing else', () => {
+    expect(readImageSize(png(800, 600))).toEqual({ width: 800, height: 600 });
+    expect(readImageSize(jpeg(900, 1200))).toEqual({ width: 900, height: 1200 });
+    expect(readImageSize(jpeg(900, 1200, 0xc2))).toEqual({ width: 900, height: 1200 });
+    for (const file of [Buffer.alloc(0), Buffer.from('<html>'), png(800, 600).subarray(0, 20), jpeg(900, 1200).subarray(0, 22), png(0, 5)]) {
+      expect(readImageSize(file)).toBeNull();
+    }
+  });
+
+  it("replaces the default picture's size", async () => {
+    expect(tags(APP_PAGE).size).toBe('1024x1024');
+    const url = useNewPhoto();
+    photos(jpeg(900, 1200));
+    expect(tags(await open('/classified/abc'))).toMatchObject({ image: url, size: '900x1200' });
+  });
+
+  it('works with an app page that has no size, such as an older version of the site', () => {
+    const older = APP_PAGE.replace(/\s*<meta property="og:image:[^>]*>/g, '');
+    const preview = { title: 'a', description: 'b', image: PHOTO, imageSize: { width: 5, height: 6 } };
+    expect(tags(older).size).toBe('');
+    expect(tags(addPreview(older, preview, 'https://ctchickens.com/directory/a')).size).toBe('5x6');
+  });
+
+  it('still shows the photo, without a size, when it cannot be read', async () => {
+    for (const fail of [
+      () => photos('not a photo'),
+      () => photos(png(8, 8), 200), // the whole file, however long it is
+      () => photos('', 404),
+      () => fetchPage.mockImplementation(async (url: string) => {
+        if (url.endsWith('/index.html')) return new Response(APP_PAGE);
+        throw new Error('timeout');
+      }),
+    ]) {
+      const url = useNewPhoto();
+      fail();
+      expect(tags(await open('/classified/abc'))).toMatchObject({ image: url, size: '' });
+    }
+  });
+
+  it("keeps the default picture's size when there is no photo", async () => {
+    docs['classifieds/abc'] = classified({ image_url: null });
+    expect(tags(await open('/classified/abc')).size).toBe('1024x1024');
+    expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('asks for the start of the file, once', async () => {
+    const url = useNewPhoto();
+    photos(png(800, 600));
+    await fetchImageSize(url);
+    await fetchImageSize(url);
+    expect(fetchPage).toHaveBeenCalledOnce();
+    expect(fetchPage.mock.calls[0]?.[1]).toMatchObject({ headers: { Range: 'bytes=0-65535' }, redirect: 'error' });
+  });
+
+  it('says the right size for the default picture', () => {
+    const { width, height } = readImageSize(readFileSync('public/ct_chickens_2025_square.png'))!;
+    expect(tags(APP_PAGE).size).toBe(`${width}x${height}`);
   });
 });
 

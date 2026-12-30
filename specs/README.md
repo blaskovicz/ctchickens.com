@@ -40,8 +40,8 @@ In suggested order. The recommendation is advice; the status is what has been de
 
 | # | Spec | Status | Recommendation | Effort |
 |---|---|---|---|---|
-| 1 | [clean-urls](20261229_clean-urls.in_progress.md) | in_progress | Build first | Small to medium |
-| 2 | [link-previews](20261229_link-previews.in_progress.md) | in_progress | Build with clean-urls | Small to medium |
+| 1 | [clean-urls](20261229_clean-urls.done.md) | done | Live since 2026-12-29 | Small to medium |
+| 2 | [link-previews](20261229_link-previews.done.md) | done | Live since 2026-12-29 | Small to medium |
 | 3 | [photo-contest](20261229_photo-contest.proposed.md) | proposed | Build after a trial in the Facebook group | Medium |
 | 4 | [hen-or-roo](20261229_hen-or-roo.proposed.md) | proposed | Build after the contest, reusing its code | Small after the contest |
 | 5 | [egg-log](20261229_egg-log.proposed.md) | proposed | Build a browser-only version | Small |
