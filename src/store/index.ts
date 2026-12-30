@@ -3,8 +3,9 @@ import type { ActionContext } from 'vuex';
 import type { Breeder, FirestoreMember, Classified, DraftClassified, ClassifiedCategory, UserTier } from '../types';
 import { db, auth, functions, facebookProvider, trackEvent } from '../firebase';
 import router from '../router';
+import { isRefused, readOnce } from '../firestoreReads';
 import {
-  collection, getDocs, query, where, orderBy, doc, setDoc, getDoc, serverTimestamp, runTransaction, addDoc
+  collection, query, where, orderBy, doc, setDoc, serverTimestamp, runTransaction, addDoc
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import {
@@ -37,6 +38,7 @@ interface State {
   classifieds: Classified[];
   myClassifieds: (Classified | DraftClassified)[];
   lastFetch: number;
+  directoryFailed: boolean;
   user: User | null; 
   userData: any | null; 
   activeClaims: string[]; // List of businessSlugs currently being claimed
@@ -75,6 +77,8 @@ const getWeekNumber = () => {
   return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
 };
 
+let directoryRequest: Promise<void> | null = null;
+
 export default createStore({
   state: {
     breeders: [],
@@ -82,6 +86,7 @@ export default createStore({
     classifieds: [],
     myClassifieds: [],
     lastFetch: 0,
+    directoryFailed: false,
     user: null,
     userData: null,
     activeClaims: [],
@@ -116,6 +121,9 @@ export default createStore({
     },
     SET_LAST_FETCH(state: State, time: number) {
       state.lastFetch = time;
+    },
+    SET_DIRECTORY_FAILED(state: State, failed: boolean) {
+      state.directoryFailed = failed;
     },
     SET_USER(state: State, user: User | null) {
       state.user = user;
@@ -163,19 +171,14 @@ export default createStore({
           const user = result.user;
           console.log("[auth] redirect sign-in succeeded", user.uid);
 
-          await setDoc(doc(db, 'users', user.uid), {
+          // Not awaited: offline, a write never settles, and startup would hang.
+          // The observer below loads the user's data.
+          setDoc(doc(db, 'users', user.uid), {
             displayName: user.displayName ?? null,
             email: user.email ?? null,
             photoURL: user.photoURL ?? null,
             lastLogin: serverTimestamp()
-          }, { merge: true });
-
-          await Promise.all([
-            dispatch('fetchUserData', user.uid),
-            dispatch('fetchActiveClaims', user.uid),
-            dispatch('fetchMyDrafts', user.uid),
-            dispatch('fetchMyClassifieds', user.uid)
-          ]);
+          }, { merge: true }).catch(e => console.error('[auth] saving user failed:', e));
         } else if (hadPendingRedirect) {
           // A redirect was in flight but returned no user — stale auth state
           // (e.g. cookies cleared mid-flow). Call signOut() to flush the orphaned
@@ -203,9 +206,8 @@ export default createStore({
       }
 
       // 2. Setup observer — fire fetchDirectory in parallel since it's public data
-      const directoryFetch = dispatch('fetchDirectory').catch((e: unknown) => {
-        console.error("[auth] fetchDirectory failed", e);
-      });
+      // (skipped when the page already loaded it while we waited on the redirect result)
+      const directoryFetch = state.lastFetch ? Promise.resolve() : dispatch('fetchDirectory');
 
       await new Promise<void>((resolve) => {
         let isResolved = false;
@@ -282,7 +284,7 @@ export default createStore({
 
     async fetchUserData({ commit }: ActionContext<State, State>, uid: string) {
       try {
-        const userDoc = await getDoc(doc(db, 'users', uid));
+        const userDoc = await readOnce(doc(db, 'users', uid));
         if (userDoc.exists()) {
           commit('SET_USER_DATA', userDoc.data());
         }
@@ -294,7 +296,7 @@ export default createStore({
     async fetchActiveClaims({ commit }: ActionContext<State, State>, uid: string) {
       try {
         const q = query(collection(db, 'claim_requests'), where("requesterUid", "==", uid));
-        const snap = await getDocs(q);
+        const snap = await readOnce(q);
         const slugs = snap.docs.map(doc => doc.data().businessSlug);
         commit('SET_ACTIVE_CLAIMS', slugs);
       } catch (e) {
@@ -302,26 +304,21 @@ export default createStore({
       }
     },
 
+    /** Throws when the list can't be loaded, so the page can say so. */
     async fetchClassifieds({ commit }: ActionContext<State, State>) {
-      try {
-        const q = query(
-          collection(db, 'classifieds'),
-          where('status', '==', 'active'),
-          orderBy('created_at', 'desc')
-        );
-        const snap = await getDocs(q);
-        const items = snap.docs.map(d => ({ id: d.id, ...d.data() } as Classified));
-        commit('SET_CLASSIFIEDS', items);
-      } catch (e) {
-        console.error('Error fetching classifieds:', e);
-      }
+      const snap = await readOnce(query(
+        collection(db, 'classifieds'),
+        where('status', '==', 'active'),
+        orderBy('created_at', 'desc')
+      ));
+      commit('SET_CLASSIFIEDS', snap.docs.map(d => ({ id: d.id, ...d.data() } as Classified)));
     },
 
     async fetchMyClassifieds({ commit }: ActionContext<State, State>, uid: string) {
       try {
         const liveQ = query(collection(db, 'classifieds'), where('owner_uid', '==', uid));
         const draftQ = query(collection(db, 'draft_classifieds'), where('owner_uid', '==', uid));
-        const [liveSnap, draftSnap] = await Promise.all([getDocs(liveQ), getDocs(draftQ)]);
+        const [liveSnap, draftSnap] = await Promise.all([readOnce(liveQ), readOnce(draftQ)]);
         const liveItems = liveSnap.docs.map(d => ({ id: d.id, ...d.data() } as Classified));
         const draftItems = draftSnap.docs.map(d => ({ id: d.id, ...d.data() } as DraftClassified));
         commit('SET_MY_CLASSIFIEDS', [...liveItems, ...draftItems]);
@@ -369,7 +366,7 @@ export default createStore({
     async fetchMyDrafts({ commit }: ActionContext<State, State>, uid: string) {
       try {
         const q = query(collection(db, 'draft_profiles'), where("draft_owner_uid", "==", uid));
-        const snap = await getDocs(q);
+        const snap = await readOnce(q);
         const drafts = snap.docs.map(doc => mapMemberToBreeder(doc.data() as FirestoreMember, doc.id));
         commit('SET_MY_DRAFTS', drafts);
       } catch (e) {
@@ -404,28 +401,34 @@ export default createStore({
       commit('SET_MY_DRAFTS', []);
     },
 
-    async fetchDirectory({ commit }: ActionContext<State, State>) {
-      try {
-        const membersRef = collection(db, 'directory_members');
-        const q = query(
-          membersRef, 
-          where("account.status", "==", "published"), 
-          orderBy("account.updatedAt", "desc")
-        );
-        const querySnapshot = await getDocs(q);
-        const breeders = querySnapshot.docs.map(doc => mapMemberToBreeder(doc.data() as FirestoreMember, doc.id));
-        commit('SET_BREEDERS', breeders);
-        commit('SET_LAST_FETCH', Date.now());
-      } catch (err) {
-        console.error('Firestore sync error:', err);
-      }
+    // Pages and initAuth all ask for the directory at startup, so they share one request.
+    fetchDirectory({ commit }: ActionContext<State, State>) {
+      directoryRequest ??= (async () => {
+        commit('SET_DIRECTORY_FAILED', false);
+        try {
+          const snap = await readOnce(query(
+            collection(db, 'directory_members'),
+            where("account.status", "==", "published"),
+            orderBy("account.updatedAt", "desc")
+          ));
+          commit('SET_BREEDERS', snap.docs.map(d => mapMemberToBreeder(d.data() as FirestoreMember, d.id)));
+          commit('SET_LAST_FETCH', Date.now());
+        } catch (err) {
+          console.error('Firestore sync error:', err);
+          commit('SET_DIRECTORY_FAILED', true);
+        } finally {
+          directoryRequest = null;
+        }
+      })();
+      return directoryRequest;
     },
 
+    /** Returns null when there's no such listing, and throws when we couldn't check. */
     async fetchBreeder({ commit, state, getters }: ActionContext<State, State>, slug: string) {
       try {
         // 1. Try live Firestore
         const docRef = doc(db, 'directory_members', slug);
-        const docSnap = await getDoc(docRef);
+        const docSnap = await readOnce(docRef);
         
         if (docSnap.exists()) {
           const breeder = mapMemberToBreeder(docSnap.data() as FirestoreMember, docSnap.id);
@@ -436,7 +439,7 @@ export default createStore({
         // 3. Try draft Firestore (Only if logged in)
         if (state.user) {
           const draftRef = doc(db, 'draft_profiles', slug);
-          const draftSnap = await getDoc(draftRef);
+          const draftSnap = await readOnce(draftRef);
           if (draftSnap.exists()) {
             const draftData = draftSnap.data() as FirestoreMember;
             const isOwner = (draftData as any).draft_owner_uid === state.user.uid;
@@ -447,6 +450,7 @@ export default createStore({
         }
       } catch (err) {
         console.error(`Error fetching breeder [${slug}]:`, err);
+        if (!isRefused(err)) throw err;
       }
       return null;
     },
@@ -535,6 +539,10 @@ export default createStore({
 
   getters: {
     allBreeders: (state: State) => state.breeders,
+    directoryStatus: (state: State): 'ready' | 'failed' | 'loading' => {
+      if (state.lastFetch) return 'ready'; // not breeders.length, as fetchBreeder can add a single farm
+      return state.directoryFailed ? 'failed' : 'loading';
+    },
     isLoggedIn: (state: State) => !!state.user,
     isAdmin: (state: State) => state.userData?.isAdmin || false,
     ownedSlugs: (state: State) => {

@@ -4,10 +4,12 @@ import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import { db, trackEvent } from '../firebase';
 import { 
-  collection, query, where, orderBy, onSnapshot,
+  collection, query, where, orderBy,
   doc, updateDoc, serverTimestamp, runTransaction,
   writeBatch, or
 } from 'firebase/firestore';
+import { listen } from '../firestoreReads';
+import LoadFailed from '../components/LoadFailed.vue';
 import { 
   BContainer, BRow, BCol, BListGroup, BListGroupItem, 
   BFormTextarea, BButton, BSpinner, BBadge, useToast, BAlert
@@ -134,6 +136,8 @@ const newMessage = ref('');
 const isSending = ref(false);
 const isLoadingThreads = ref(true);
 const isLoadingMessages = ref(false);
+const threadsFailed = ref(false);
+const messagesFailed = ref(false);
 const messageContainer = ref<HTMLElement | null>(null);
 const textareaRef = ref<InstanceType<typeof BFormTextarea> | null>(null);
 
@@ -143,6 +147,7 @@ let messagesUnsubscribe: (() => void) | null = null;
 const fetchThreads = () => {
   if (!user.value) return;
   isLoadingThreads.value = true;
+  threadsFailed.value = false;
 
   if (threadsUnsubscribe) threadsUnsubscribe();
 
@@ -164,12 +169,14 @@ const fetchThreads = () => {
     orderBy('updatedAt', 'desc')
   );
 
-  threadsUnsubscribe = onSnapshot(q, (snapshot) => {
+  threadsUnsubscribe = listen(q, (snapshot) => {
     threads.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as InquiryThread));
     isLoadingThreads.value = false;
+    threadsFailed.value = false;
   }, (err) => {
-    create?.({ body: `Error loading threads: ${err.message}`, variant: 'danger' });
+    console.error('Error loading threads:', err);
     isLoadingThreads.value = false;
+    threadsFailed.value = true;
   });
 };
 
@@ -234,6 +241,7 @@ const markAsRead = async (threadId: string) => {
 watch(activeThreadId, (newId) => {
   if (messagesUnsubscribe) messagesUnsubscribe();
   messages.value = [];
+  messagesFailed.value = false;
 
   if (!newId || newId === 'support_new') {
     isLoadingMessages.value = false;
@@ -246,11 +254,16 @@ watch(activeThreadId, (newId) => {
     orderBy('createdAt', 'asc')
   );
 
-  messagesUnsubscribe = onSnapshot(q, (snapshot) => {
+  messagesUnsubscribe = listen(q, (snapshot) => {
     messages.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as InquiryMessage));
     isLoadingMessages.value = false;
+    messagesFailed.value = false;
     scrollToBottom();
     markAsRead(newId).catch(() => {}); // suppress background write errors (e.g. after logout)
+  }, (err) => {
+    console.error('Error loading messages:', err);
+    isLoadingMessages.value = false;
+    messagesFailed.value = true;
   });
 
 }, { immediate: true });
@@ -439,7 +452,9 @@ onUnmounted(() => {
 
 <template>
   <BContainer class="py-4 inbox-container">
-    <BRow class="h-100 g-0 shadow-sm border rounded overflow-hidden bg-white">
+    <p v-if="store.getters.authReady && !user" class="text-center text-muted py-5">Log in to see your messages.</p>
+
+    <BRow v-else class="h-100 g-0 shadow-sm border rounded overflow-hidden bg-white">
 
       <!-- Thread List -->
       <BCol md="4" :class="['border-end h-100 flex-column bg-light', mobilePanel === 'messages' ? 'd-none d-md-flex' : 'd-flex']">
@@ -503,6 +518,8 @@ onUnmounted(() => {
           <div v-if="isLoadingThreads" class="text-center py-5">
             <BSpinner variant="primary" small />
           </div>
+
+          <LoadFailed v-else-if="threadsFailed" />
 
           <BListGroup v-else flush>
             <BListGroupItem 
@@ -618,6 +635,8 @@ onUnmounted(() => {
               <BSpinner variant="primary" />
             </div>
 
+            <LoadFailed v-else-if="messagesFailed" />
+
             <template v-else>
               <div v-if="isPendingSupportThread" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted text-center py-5">
                 <i class="bi bi-headset fs-1 opacity-25 mb-3"></i>
@@ -693,6 +712,8 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+
+        <LoadFailed v-else-if="activeThreadId && threadsFailed" />
 
         <!-- Empty State -->
         <div v-else class="h-100 d-flex flex-column align-items-center justify-content-center text-muted p-5 text-center">

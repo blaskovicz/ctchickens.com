@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { db } from '../firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
 import type { Breeder } from '../types';
+import DirectoryLoading from '../components/DirectoryLoading.vue';
 import BreederGallery from '../components/BreederGallery.vue';
 import VerifiedBadge from '../components/VerifiedBadge.vue';
 import FeaturedBadge from '../components/FeaturedBadge.vue';
@@ -71,13 +73,13 @@ const breeder = computed(() => {
 
 usePageTitle(() => {
   if (breeder.value) return splitBreederName(breeder.value.name).main;
-  return store.getters.allBreeders.length > 0 ? 'Member Not Found' : null;
+  return store.getters.directoryStatus === 'ready' ? 'Member Not Found' : null;
 });
 
 const fetchOwnerProfile = async () => {
   if (isAdmin.value && breeder.value?.ownerUid) {
     try {
-      const userDoc = await getDoc(doc(db, 'users', breeder.value.ownerUid));
+      const userDoc = await readOnce(doc(db, 'users', breeder.value.ownerUid));
       if (userDoc.exists()) {
         ownerProfile.value = userDoc.data();
       }
@@ -123,7 +125,7 @@ const checkDraftStatus = async () => {
   if (user.value && slug) {
     try {
       const draftRef = doc(db, 'draft_profiles', slug);
-      const draftSnap = await getDoc(draftRef);
+      const draftSnap = await readOnce(draftRef);
       hasPendingDraft.value = draftSnap.exists();
     } catch (err) {
       console.warn("Draft check failed:", err);
@@ -135,13 +137,6 @@ const checkDraftStatus = async () => {
 watch([() => route.params.slug, user], () => {
   checkDraftStatus();
 }, { immediate: true });
-
-// Since the store fetches asynchronously, we need to ensure it's fetched.
-onMounted(async () => {
-  if (store.getters.allBreeders.length === 0) {
-    await store.dispatch('fetchDirectory');
-  }
-});
 
 const getPositiveCount = (b: Breeder) => b.reviews?.filter(r => r.type === 'positive').length ?? 0;
 const getNegativeCount = (b: Breeder) => b.reviews?.filter(r => r.type === 'negative').length ?? 0;
@@ -176,7 +171,7 @@ const formatDate = (dateString: string) => {
       </div>
     </div>
     
-    <div v-if="!breeder && store.getters.allBreeders.length > 0" class="text-center py-5">
+    <div v-if="!breeder && store.getters.directoryStatus === 'ready'" class="text-center py-5">
       <h2 class="display-6 fw-bold">Member Not Found</h2>
       <p class="lead">The verified member you're looking for doesn't exist or is no longer listed.</p>
     </div>
@@ -431,11 +426,7 @@ const formatDate = (dateString: string) => {
       </div>
     </div>
     
-    <div v-else class="text-center py-5">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Loading...</span>
-      </div>
-    </div>
+    <DirectoryLoading v-else />
   </div>
 </template>
 

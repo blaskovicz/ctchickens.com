@@ -4,6 +4,7 @@ import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import { trackEvent } from '../firebase';
 import { BButton, BFormGroup, BFormInput, BFormSelect, BSpinner, BCard } from 'bootstrap-vue-next';
+import LoadFailed from '../components/LoadFailed.vue';
 import { useSupport } from '../composables/useSupport';
 
 const store = useStore();
@@ -16,6 +17,7 @@ const isStatusPage = computed(() => !!slug.value);
 const isLoggedIn = computed(() => store.getters.isLoggedIn);
 const isSaving = ref(false);
 const isLoadingDraft = ref(false);
+const loadFailed = ref(false);
 const draftData = ref<any>(null);
 
 const form = ref({
@@ -45,10 +47,13 @@ const handleLogin = () => {
 };
 
 const fetchDraft = async () => {
-  if (!slug.value) return;
+  const requested = slug.value;
+  if (!requested) return;
   isLoadingDraft.value = true;
+  loadFailed.value = false;
   try {
-    const data = await store.dispatch('fetchBreeder', slug.value);
+    const data = await store.dispatch('fetchBreeder', requested);
+    if (slug.value !== requested) return; // they've moved on, so don't redirect them
     if (data) {
       if (data.status === 'published') {
         router.replace(`/directory/${slug.value}`);
@@ -65,6 +70,7 @@ const fetchDraft = async () => {
     }
   } catch (e) {
     console.error(e);
+    loadFailed.value = true;
   } finally {
     isLoadingDraft.value = false;
   }
@@ -148,6 +154,8 @@ const handleSubmit = async () => {
                   <BSpinner variant="primary" />
                   <p class="text-muted mt-3">Loading your listing...</p>
                 </div>
+
+                <LoadFailed v-else-if="loadFailed" />
 
                 <!-- STATUS PAGE: Pending Approval -->
                 <div v-else-if="isStatusPage" class="status-content text-center py-4">

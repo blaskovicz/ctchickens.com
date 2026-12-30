@@ -16,17 +16,19 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { slug: 'pond-place' } }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() })
 }));
-vi.mock('firebase/firestore', async (original) => ({
-  ...(await original<typeof import('firebase/firestore')>()),
-  doc: (_db: unknown, collection: string) => ({ collection }),
-  collection: vi.fn(), query: vi.fn(), where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(),
-  getDocs: async () => ({ docs: [] }),
-  getDoc: async (ref: { collection: string }) => ({
+vi.mock('../../firestoreReads', async (original) => ({
+  ...(await original<typeof import('../../firestoreReads')>()),
+  readOnce: async (ref?: { collection: string }) => ref ? {
     exists: () => (ref.collection === 'directory_members') === state.live,
     data: () => ref.collection === 'directory_members'
       ? { ...structuredClone(farm), account: { ownerUid: null, status: 'published', isVerified: false, foundingMember: 4, updatedAt: 'then' } }
       : { ...structuredClone(farm), draft_owner_uid: 'u1', updatedAt: 'then' }
-  }),
+  } : { docs: [] },
+}));
+vi.mock('firebase/firestore', async (original) => ({
+  ...(await original<typeof import('firebase/firestore')>()),
+  doc: (_db: unknown, collection: string) => ({ collection }),
+  collection: vi.fn(), query: vi.fn(), where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(),
   writeBatch: () => ({ set: batchSet, delete: vi.fn(), commit: async () => {} }),
   setDoc,
   serverTimestamp: () => 'now'

@@ -22,6 +22,7 @@ const store = createStore({
     isAdmin: () => false,
     currentUser: () => null,
     allBreeders: (state) => state.breeders,
+    directoryStatus: (state) => (state.breeders.length > 0 ? 'ready' : 'loading'),
     featuredBreeder: () => null,
   },
 });

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useStore } from 'vuex';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
+import AdminDenied from '../components/AdminDenied.vue';
 import { httpsCallable } from 'firebase/functions';
 import { METHOD_LABELS, formatDay, formatMoney } from '../membership-format';
 import {
@@ -44,8 +46,8 @@ const fetchData = async () => {
   today.value = todayInConnecticut();
   try {
     const [farmsSnap, membershipsSnap] = await Promise.all([
-      getDocs(collection(db, 'directory_members')),
-      getDocs(collection(db, 'memberships')),
+      readOnce(collection(db, 'directory_members')),
+      readOnce(collection(db, 'memberships')),
     ]);
     const memberships = new Map(membershipsSnap.docs.map(d => [d.id, d.data() as Membership]));
     farms.value = farmsSnap.docs
@@ -260,7 +262,7 @@ const runImport = async () => {
 
 <template>
   <div class="container py-4">
-    <div v-if="!isAdmin" class="alert alert-warning">Access Denied. Admin only.</div>
+    <AdminDenied v-if="!isAdmin" />
 
     <div v-else>
       <div class="d-flex justify-content-between align-items-center mb-4">

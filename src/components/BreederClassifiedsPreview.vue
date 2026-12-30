@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { db } from '../firebase';
-import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy } from 'firebase/firestore';
+import { readOnce } from '../firestoreReads';
+import LoadFailed from './LoadFailed.vue';
 import ClassifiedCard from './ClassifiedCard.vue';
 import type { Classified, DraftClassified } from '../types';
 
@@ -10,6 +12,7 @@ const props = defineProps<{ ownerUid: string; isOwner?: boolean; isAdmin?: boole
 const classifieds = ref<Classified[]>([]);
 const pendingClassifieds = ref<DraftClassified[]>([]);
 const isLoading = ref(true);
+const loadFailed = ref(false);
 const canSeePrivate = computed(() => props.isOwner || props.isAdmin);
 
 const activeClassifieds = computed(() => classifieds.value.filter(c => c.status === 'active'));
@@ -29,7 +32,7 @@ onMounted(async () => {
     );
 
     const promises: Promise<void>[] = [
-      getDocs(liveQ).then(snap => {
+      readOnce(liveQ).then(snap => {
         classifieds.value = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Classified));
       }),
     ];
@@ -41,7 +44,7 @@ onMounted(async () => {
         orderBy('created_at', 'desc')
       );
       promises.push(
-        getDocs(draftQ).then(snap => {
+        readOnce(draftQ).then(snap => {
           pendingClassifieds.value = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DraftClassified));
         })
       );
@@ -50,6 +53,7 @@ onMounted(async () => {
     await Promise.all(promises);
   } catch (e) {
     console.error('Error fetching breeder classifieds:', e);
+    loadFailed.value = true;
   } finally {
     isLoading.value = false;
   }
@@ -62,6 +66,7 @@ const hasAny = computed(() => classifieds.value.length > 0 || pendingClassifieds
   <div v-if="isLoading" class="text-center py-3">
     <div class="spinner-border spinner-border-sm text-muted" role="status" />
   </div>
+  <LoadFailed v-else-if="loadFailed" />
   <template v-else-if="hasAny">
     <!-- Active classifieds -->
     <div v-if="activeClassifieds.length" class="row g-3">

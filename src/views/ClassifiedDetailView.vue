@@ -7,8 +7,10 @@ import { usePageTitle } from '../composables/usePageTitle';
 import { useSupport } from '../composables/useSupport';
 import { db } from '../firebase';
 import {
-  doc, getDoc, addDoc, collection, serverTimestamp, writeBatch, onSnapshot, query, where, getDocs, deleteDoc
+  doc, addDoc, collection, serverTimestamp, writeBatch, query, where, deleteDoc
 } from 'firebase/firestore';
+import { isRefused, listen, readOnce } from '../firestoreReads';
+import LoadFailed from '../components/LoadFailed.vue';
 import { storage } from '../firebase';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import { BButton, BBadge, BSpinner, BModal, useToast } from 'bootstrap-vue-next';
@@ -33,6 +35,7 @@ const classified = ref<Classified | null>(null);
 const draftClassified = ref<DraftClassified | null>(null);
 const ownerActiveCount = ref(0);
 const isLoading = ref(true);
+const loadFailed = ref(false);
 const isActing = ref(false);
 const showPublishModal = ref(false);
 const showDiscardModal = ref(false);
@@ -99,7 +102,7 @@ const fetchAdminInsights = async (ownerUid: string) => {
   try {
     const liveQ = query(collection(db, 'classifieds'), where('owner_uid', '==', ownerUid), where('status', '==', 'active'));
     const draftQ = query(collection(db, 'draft_classifieds'), where('owner_uid', '==', ownerUid), where('status', '==', 'pending'));
-    const [liveSnap, draftSnap] = await Promise.all([getDocs(liveQ), getDocs(draftQ)]);
+    const [liveSnap, draftSnap] = await Promise.all([readOnce(liveQ), readOnce(draftQ)]);
     ownerActiveCount.value = liveSnap.size + draftSnap.size;
   } catch (e) {
     console.warn('Failed to fetch admin insights:', e);
@@ -114,44 +117,37 @@ watch(isAdmin, (nowAdmin) => {
   if (uid) fetchAdminInsights(uid);
 });
 
-onMounted(async () => {
-  try {
-    // Attach a real-time listener on the classifieds doc
-    unsubscribeClassified = onSnapshot(
-      doc(db, 'classifieds', docId),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          if (data.status === 'active' || store.getters.isAdmin || data.owner_uid === user.value?.uid) {
-            classified.value = { id: snap.id, ...data } as Classified;
-            fetchAdminInsights(data.owner_uid);
-          }
-        }
-        isLoading.value = false;
-      },
-      (e: any) => {
-        create?.({ body: `Failed to load listing: ${e.message}`, variant: 'danger' });
-        isLoading.value = false;
-      },
-    );
+const onLoadError = (e: any) => {
+  isLoading.value = false;
+  // Listings that are no longer public are refused, which the page shows as "not found".
+  if (isRefused(e)) create?.({ body: `Failed to load listing: ${e.message}`, variant: 'danger' });
+  else loadFailed.value = true;
+};
 
-    // If no live doc exists, fall back to draft lookup
-    const liveSnap = await getDoc(doc(db, 'classifieds', docId));
-    if (!liveSnap.exists() && user.value) {
-      const draftSnap = await getDoc(doc(db, 'draft_classifieds', docId));
-      if (draftSnap.exists()) {
+onMounted(() => {
+  unsubscribeClassified = listen(doc(db, 'classifieds', docId), async (snap) => {
+    try {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.status === 'active' || store.getters.isAdmin || data.owner_uid === user.value?.uid) {
+          classified.value = { id: snap.id, ...data } as Classified;
+          fetchAdminInsights(data.owner_uid);
+        }
+      } else if (user.value) {
+        // Not live, so it may be a draft still waiting for approval
+        const draftSnap = await readOnce(doc(db, 'draft_classifieds', docId));
         const data = draftSnap.data();
-        if (isAdmin.value || data.owner_uid === user.value.uid) {
+        if (data && (isAdmin.value || data.owner_uid === user.value?.uid)) {
           draftClassified.value = { id: draftSnap.id, ...data } as DraftClassified;
           fetchAdminInsights(data.owner_uid);
         }
       }
       isLoading.value = false;
+      loadFailed.value = false;
+    } catch (e) {
+      onLoadError(e);
     }
-  } catch (e: any) {
-    create?.({ body: `Failed to load listing: ${e.message}`, variant: 'danger' });
-    isLoading.value = false;
-  }
+  }, onLoadError);
 });
 
 onUnmounted(() => {
@@ -233,7 +229,7 @@ const handleApprove = async () => {
     try {
       for (let i = 0; i < 8; i++) {
         await new Promise(r => setTimeout(r, 1000));
-        const snap = await getDoc(doc(db, 'classifieds', docId));
+        const snap = await readOnce(doc(db, 'classifieds', docId));
         if (snap.exists()) break;
       }
     } catch {
@@ -316,7 +312,7 @@ const activeData = computed(() => classified.value || draftClassified.value);
 usePageTitle(() => {
   if (classified.value) return classified.value.title;
   // Drafts are private, so they keep the general title.
-  return isLoading.value || isDraft.value ? null : 'Classified Not Found';
+  return isLoading.value || loadFailed.value || isDraft.value ? null : 'Classified Not Found';
 });
 </script>
 
@@ -325,6 +321,8 @@ usePageTitle(() => {
     <div v-if="isLoading" class="text-center py-5">
       <BSpinner variant="primary" />
     </div>
+
+    <LoadFailed v-else-if="loadFailed && !activeData" />
 
     <div v-else-if="!activeData" class="text-center py-5">
       <i class="bi bi-x-circle fs-1 text-muted d-block mb-3"></i>

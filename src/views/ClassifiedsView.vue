@@ -7,12 +7,14 @@ import PageHero from '../components/PageHero.vue';
 import ClassifiedCard from '../components/ClassifiedCard.vue';
 import type { Classified, DraftClassified, ClassifiedCategory } from '../types';
 import { CATEGORY_LABELS } from '../types';
+import LoadFailed from '../components/LoadFailed.vue';
 import { CLASSIFIED_CLEANUP_AFTER_DAYS } from '../shared-config';
 
 const store = useStore();
 const router = useRouter();
 
 const isLoading = ref(true);
+const loadFailed = ref(false);
 const textFilter = ref('');
 const locationFilter = ref('');
 const categoryFilter = ref<ClassifiedCategory | ''>('');
@@ -54,8 +56,14 @@ onMounted(async () => {
   if (store.getters.isLoggedIn) {
     promises.push(store.dispatch('fetchMyClassifieds', store.state.user.uid));
   }
-  await Promise.all(promises);
-  isLoading.value = false;
+  try {
+    await Promise.all(promises);
+  } catch (e) {
+    console.error('Error fetching classifieds:', e);
+    loadFailed.value = true;
+  } finally {
+    isLoading.value = false;
+  }
 });
 </script>
 
@@ -146,6 +154,8 @@ onMounted(async () => {
       <div v-if="isLoading" class="text-center py-5">
         <BSpinner variant="primary" />
       </div>
+
+      <LoadFailed v-else-if="loadFailed" />
 
       <!-- Empty state -->
       <div v-else-if="filteredClassifieds.length === 0" class="text-center py-5 text-muted">

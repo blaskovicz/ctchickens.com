@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
-import { BButton, BFormCheckbox, BSpinner } from 'bootstrap-vue-next';
+import { BButton, BFormCheckbox } from 'bootstrap-vue-next';
 import type { Breeder } from '../types';
+import DirectoryLoading from '../components/DirectoryLoading.vue';
 import MarkdownContent from '../components/MarkdownContent.vue';
 import FarmQrCode from '../components/FarmQrCode.vue';
 import { farmLink, farmQrLink } from '../composables/useFarmLink';
@@ -44,14 +45,10 @@ const density = computed(() => {
 
 usePageTitle(() => {
   if (breeder.value) return `${name.value.main} Flyer`;
-  return breeders.value.length > 0 ? 'Member Not Found' : null;
+  return store.getters.directoryStatus === 'ready' ? 'Member Not Found' : null;
 });
 
 const link = computed(() => (breeder.value ? farmLink(breeder.value) : ''));
-
-onMounted(() => {
-  if (breeders.value.length === 0) store.dispatch('fetchDirectory');
-});
 
 const print = () => {
   trackEvent('share', { method: 'print_flyer', breeder_id: breeder.value?.id });
@@ -122,10 +119,10 @@ const print = () => {
       </div>
     </div>
 
-    <div v-else-if="breeders.length > 0" class="text-center py-5">
+    <div v-else-if="store.getters.directoryStatus === 'ready'" class="text-center py-5">
       <h2 class="fw-bold">Member Not Found</h2>
     </div>
-    <div v-else class="text-center py-5"><BSpinner variant="primary" label="Loading..." /></div>
+    <DirectoryLoading v-else />
   </div>
 </template>
 

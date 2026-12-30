@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import store from '../../store';
 import { auth } from '../../firebase';
 import { getRedirectResult, onAuthStateChanged, signOut } from 'firebase/auth';
+import { setDoc } from 'firebase/firestore';
 
 // Mock firebase/auth
 vi.mock('firebase/auth', async (importOriginal) => {
@@ -19,8 +20,10 @@ vi.mock('firebase/firestore', async (importOriginal) => {
   const actual: any = await importOriginal();
   return {
     ...actual,
-    getDoc: vi.fn(() => Promise.resolve({ exists: () => false })),
-    getDocs: vi.fn(() => Promise.resolve({ docs: [] })),
+    onSnapshot: vi.fn((_q: any, _opts: any, next: any) => {
+      setTimeout(() => next({ docs: [], exists: () => false, metadata: { fromCache: false } }));
+      return () => {};
+    }),
     setDoc: vi.fn(() => Promise.resolve()),
     doc: vi.fn(),
     collection: vi.fn(),
@@ -88,6 +91,18 @@ describe('initAuth Integration Test', () => {
     expect(store.state.authReady).toBe(true);
     expect(getRedirectResult).toHaveBeenCalledWith(auth);
     console.log('✅ initAuth settled correctly with redirect params');
+  });
+
+  it('finishes signing in when the connection drops and the user cannot be saved', async () => {
+    const user = { uid: 'test-uid' };
+    vi.mocked(setDoc).mockReturnValueOnce(new Promise(() => {})); // what Firestore does offline
+    (getRedirectResult as any).mockResolvedValueOnce({ user });
+    (onAuthStateChanged as any).mockImplementation((_auth: any, callback: any) => {
+      setTimeout(() => callback(user));
+      return () => {};
+    });
+    await store.dispatch('initAuth');
+    expect(store.state.authReady).toBe(true);
   });
 
   it('settles auth state correctly when NO redirect is detected (cold start)', async () => {

@@ -25,7 +25,7 @@ const mountTable = async (url = '/directory') => {
   });
   router.push(url);
   await router.isReady();
-  const store = createStore({ getters: { allBreeders: () => members } });
+  const store = createStore({ getters: { allBreeders: () => members, directoryStatus: () => 'ready' } });
   const wrapper = mount(BreederTable, {
     global: { plugins: [router, store], stubs: { ContactButton: true, BreederGallery: true } }
   });
