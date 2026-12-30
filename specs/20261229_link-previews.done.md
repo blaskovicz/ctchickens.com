@@ -41,6 +41,7 @@ Fixing this improves every directory link members share, and contest links are n
 - **Classifieds:** `classifieds/<docId>`, only when `status` is `active` and `expires_at` is in the future. The expiry job runs once a day, so status alone isn't enough.
 - Never read the draft collections. The function bypasses security rules, so these checks are the only protection.
 - **Images:** accept only `https` addresses on `firebasestorage.googleapis.com` or `lh3.googleusercontent.com`. Treat anything else as missing.
+- **Photo size:** Facebook leaves the photo out of a link's first share unless the tags give its size. Read it from the first 64 KB of the file, within 2 seconds, and remember it. If that fails, leave the size out. Added after launch, when a first share in Messenger had no photo.
 - **Text:** remove markdown, collapse spaces, shorten to about 200 characters, then escape `& < > " '`. Insert it with a replacer function, because some descriptions contain `$`.
 - Don't call everyone a farm. Members can also be breeders, hobbyists, suppliers or hatcheries.
 - Use the title format from clean-urls, for both `<title>` and `og:title`.
@@ -67,20 +68,20 @@ In this order, above the `**` catch-all:
 
 - **The function becomes part of opening a listing.** Direct visits, refreshes and QR scans of these two addresses go through it. A failed lookup is harmless, but if the function is down those visits fail. Moving around inside the site is unaffected.
 - **Slow first visit:** after a quiet spell, the first visitor may wait a few seconds. Avoid loading heavy code the function doesn't need.
-- **Unconfirmed:** Firebase's emulator sends `x-forwarded-host`, but we found no documentation that production does. If it doesn't, links still open the right page through the redirect, without a preview.
+- **`x-forwarded-host` isn't documented.** Production does send it (checked on 2026-12-29). If that ever stops, links still open the right page through the redirect, without a preview.
 - **Facebook caching:** Facebook remembers old previews. Links shared before the change may need a refresh in its Sharing Debugger.
 
 ## Done when
 
 Checked before merging:
 
-- [ ] Tests cover escaping, `$` in text, missing and unpublished items, expired classifieds still marked active, unsafe images, a failed lookup, a failed page fetch and an unknown host.
-- [ ] A test runs the replacement against the real `index.html`, so changing its tags can't silently break previews.
-- [ ] The hosting rules send each address to the right place in the emulator.
-- [ ] The Share button appears only on active classifieds.
+- [x] Tests cover escaping, `$` in text, missing and unpublished items, expired classifieds still marked active, unsafe images, a failed lookup, a failed page fetch and an unknown host.
+- [x] A test runs the replacement against the real `index.html`, so changing its tags can't silently break previews.
+- [x] The hosting rules send each address to the right place in the emulator.
+- [x] The Share button appears only on active classifieds.
 
 Checked by a person on staging, before promoting to production:
 
-- [ ] A listing and a classified opened directly load correctly and have their own preview tags in the page source.
-- [ ] Both show the right title and picture in Facebook's Sharing Debugger.
-- [ ] After promoting, repeat both checks on production.
+- [x] A listing and a classified opened directly load correctly and have their own preview tags in the page source.
+- [x] Both show the right title and picture in Facebook's Sharing Debugger.
+- [x] After promoting, repeat both checks on production.

@@ -80,17 +80,18 @@ Remove `openPlainFarmLink` from `src/composables/useFarmLink.ts`, which does the
 
 Checked before merging:
 
-- [ ] Every route opens directly, and survives a refresh.
-- [ ] Old `/#/` links open the right page, both in a new tab and with the site already open. Back still works.
-- [ ] QR code links open the right listing and keep their `utm_*` tags.
-- [ ] Old verification links still work, and their email address and token never appear in the query or in tracking.
-- [ ] Directory tag filters and in-page anchors still work.
-- [ ] Each page shows its own title, including when moving from one listing to another.
-- [ ] Unknown addresses show "Page not found".
+- [x] Every route opens directly, and survives a refresh.
+- [x] Old `/#/` links open the right page, both in a new tab and with the site already open. Back still works.
+- [x] QR code links open the right listing and keep their `utm_*` tags.
+- [x] Old verification links still work, and their email address and token never appear in the query or in tracking.
+- [x] Directory tag filters and in-page anchors still work.
+- [x] Each page shows its own title, including when moving from one listing to another.
+- [x] Unknown addresses show "Page not found".
 
 Checked by a person on staging, before promoting to production:
 
-- [ ] Facebook login from a listing page returns to that page on a real iPhone, a real Android phone and a desktop.
+- [x] Facebook login from a listing page works on a real iPhone.
+- [ ] The same on a real Android phone and a desktop.
 - [ ] A notification clicked with the site closed opens the right thread.
 - [ ] A verification email sent before the change still works.
 - [ ] A printed QR code opens the right listing.
