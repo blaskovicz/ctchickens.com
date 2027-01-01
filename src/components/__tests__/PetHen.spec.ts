@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
+import { createStore } from 'vuex';
 
-vi.mock('../../firebase', () => ({ trackEvent: vi.fn() }));
-vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn() }));
+vi.mock('../../firebase', () => ({ trackEvent: vi.fn(), db: {}, functions: {} }));
+vi.mock('../../composables/useHenAccount', async () => (await import('../../__tests__/fake-hen-account')).makeFakeAccount());
+vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn(), clearThroat: vi.fn() }));
 
 const page = { template: '<div/>' };
+const loginWithFacebook = vi.fn();
+const store = createStore({ getters: { isAdmin: () => false }, actions: { loginWithFacebook: () => loginWithFacebook() } });
 let wrapper: VueWrapper;
 
 // Loaded fresh each time, because the hen is read from storage once.
@@ -23,7 +27,7 @@ async function visit(path: string) {
     ],
   });
   // Like the real site, which mounts before the first page has opened.
-  wrapper = mount(PetHen, { global: { plugins: [router] }, attachTo: document.body });
+  wrapper = mount(PetHen, { global: { plugins: [router, store] }, attachTo: document.body });
   await router.isReady();
   return router;
 }
@@ -301,7 +305,8 @@ describe('PetHen', () => {
       await openCard();
       expect(status()).toBe('Dolly is out looking for bugs.');
       const seen = new Set<string>();
-      for (let i = 0; i < 120; i++) { await wait(1_000); seen.add(status()); }
+      // Long enough that luck can't spoil it.
+      for (let i = 0; i < 500; i++) { await wait(1_000); seen.add(status()); }
       expect(seen.size).toBeGreaterThan(2);
       expect(wrapper.find('.hen-yard').classes()).not.toContain('night');
       await button('Time to roost for the night').trigger('click');
@@ -383,7 +388,7 @@ describe('PetHen', () => {
       await wait(1_000);
       await button('Time to roost for the night').trigger('click');
       expect(vi.mocked(trackEvent).mock.calls).toEqual([
-        ['hen_walked', { kept: true }], ['hen_tapped'], ['hen_card_opened', { from: 'walk', kept: true }], ['hen_roosted'],
+        ['hen_walked', { kept: true }], ['hen_tapped'], ['hen_card_opened', { from: 'walk', kept: true, saved: false }], ['hen_roosted'],
       ]);
     });
 

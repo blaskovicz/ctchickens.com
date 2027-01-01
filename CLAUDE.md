@@ -102,7 +102,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 - `getMemberships` — owner or admin: plan, due date and payments for the given farm slugs, without the private notes. Owners can't read `memberships` directly. Feeds the farm page membership card (`FarmMembership.vue`) and My Farms on `/profile`
 - `setLocalEmail` / `verifyLocalEmail` — HMAC-verified local notification email flow for users without a Facebook email
 - `tendFlock` — everything a member does with their saved hen (`save`, `care`, `collect`, `joinBoard`, `leaveBoard`). The browser says what they did; the rules in `src/shared-flock.ts` decide, in one transaction, and the whole flock comes back. A new feature is a new action, not a new function. Logic in `functions/src/henFlock.ts`
-- `hideHen` — admin only: takes a hen off the leaderboard and keeps her off. To undo it, set `board.hidden` to false on her flock in the console
+- `hideHen` — admin only: takes a hen off the leaderboard and keeps her off. To undo it, set `board.hidden` to false on her flock in the console. She's back with her next egg, or right away if her owner leaves the board and joins again
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing
 
@@ -140,9 +140,13 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 
 **Titles:** every route has a `meta.title`. Pages that show one item use `usePageTitle` to show its name.
 
-### Pet Hen (`src/shared-hen.ts`, `src/composables/usePetHen.ts`, `src/components/PetHen.vue`, `src/components/HenCard.vue`)
+### Pet Hen (`src/shared-hen.ts`, `src/shared-flock.ts`, `src/composables/usePetHen.ts`, `src/components/PetHen.vue`, `src/components/HenCard.vue`)
 
-A hen walks along the bottom of the browsing pages once per visit, or every few minutes once someone keeps her. Tap her to name, feed, water and pet her; she lays up to one egg a day, in the color her breed lays (`src/henBreeds.ts`). She lives in `localStorage` (`pet-hen`) only, so each device has its own hen. Saves have a version (`SAVE_VERSION`): code must never save over a newer one, and must keep breeds, egg colors and fields it doesn't know. Her rules (hunger, waits, laying, age) are in `src/shared-hen.ts`, which is copied into Cloud Functions like `shared-membership.ts`: pass the time, the day and random numbers in, and use nothing from the browser. `PetHen.vue` is the hen out on the page and `HenCard.vue` is her card. What comes next is in `specs/` (`hen-flock`).
+A hen walks along the bottom of the browsing pages once per visit, or every few minutes once someone keeps her. Tap her to name, feed, water and pet her; she lays up to one egg a day, in the color her breed lays (`src/henBreeds.ts`). Logged out, or until a member saves her, she lives in `localStorage` (`pet-hen`), so each device has its own hen. Saves have a version (`SAVE_VERSION`): code must never save over a newer one, and must keep breeds, egg colors and fields it doesn't know. Her rules (hunger, waits, laying, age) are in `src/shared-hen.ts`, which is copied into Cloud Functions like `shared-membership.ts`: pass the time, the day and random numbers in, and use nothing from the browser. `PetHen.vue` is the hen out on the page, `HenCard.vue` is her card, and `HenBoard.vue` is the month's leaderboard on the back of it, which isn't linked anywhere else on purpose.
+
+**Saved to an account,** the server decides everything and the browser only draws: `useHenAccount.ts` reads `flocks/{uid}` and sends what the member did to `tendFlock`, whose rules are in `src/shared-flock.ts`. An account has one hen, copied from a browser when the member taps the button and never merged. `usePetHen` hides which of the two is showing. "Not loaded", "no hen" and "not logged in" are different states; never show the browser's hen because the account's failed to load. What comes next is in `specs/` (`hen-coop`).
+
+**Deleting an account** by hand: delete the login, then `hen_boards/{month}/hens/{board.id}` for each month in the flock's `months`, then `flocks/{uid}`. A login can keep working for up to an hour, so check the next day that no flock came back.
 
 All her code loads in its own files after the page is ready, through `src/composables/useLazyHen.ts`; import nothing else of hers from code that loads with the page. Her pages are listed there in `BROWSING_PAGES`: keep her off the inbox, forms, the flyer and admin. Once kept, she's in the top bar; until then a footer link opens her card.
 

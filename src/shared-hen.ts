@@ -24,20 +24,26 @@ export interface Hen {
   eggDays: (string | null)[];
   collected: number; // how many eggs are in the carton; the rest are in the grass
   lastEggDay: string | null; // YYYY-MM-DD
+  // In a browser: she's been copied to someone's account. In here and not beside her, so it goes when
+  // she does.
+  saved?: boolean;
 }
 
 export const DEFAULT_NAME = 'Henrietta';
 export const MAX_NAME_LENGTH = 20;
 
-// Takes out what can't be seen or would upset the page around it, and never cuts an emoji in half.
+// Takes out what can't be seen or would upset the page around it, and never cuts an emoji in half. The
+// joiner (200d) stays, because it holds some emoji together.
+const UNSEEN = /(?!\u200d)[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0]/gu;
+const PILED_UP = /(\p{M}{2})\p{M}+/gu; // accents stacked to spill over the lines around them
 export const cleanName = (name: string): string => {
-  const seen = name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, '').trim();
+  const seen = name.replace(UNSEEN, '').replace(PILED_UP, '$1').trim();
   let short = '';
   for (const character of seen) {
     if (short.length + character.length > MAX_NAME_LENGTH) break;
     short += character;
   }
-  return short.trim() || DEFAULT_NAME;
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(short) ? short.trim() : DEFAULT_NAME;
 };
 
 // What the rules need from outside. The day is passed in because it isn't the same everywhere.
@@ -115,6 +121,7 @@ export const careFor = (hen: Hen, need: Need, moment: Moment): Cares => {
 // About a month with someone is a year for her. She's one when she wanders in.
 const HER_YEAR = 30 * DAY;
 export const bornAt = (adoptedAt: number) => adoptedAt - HER_YEAR;
+export const keptAt = (born: number) => born + HER_YEAR;
 
 export const ageOf = (born: number, now: number) => {
   const months = Math.floor((Math.max(0, now - born) / HER_YEAR) * 12);

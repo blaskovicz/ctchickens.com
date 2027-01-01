@@ -7,15 +7,26 @@ const NOTES: [number, number, number, number][] = [
   [0.38, 0.26, 620, 980],
 ];
 
-// Only call this from a tap: browsers block sound otherwise, and so should we.
-export const cluck = () => {
+let voicebox: AudioContext | null = null;
+
+// Call this from a tap if a cluck may come after it. Browsers only let sound start from a tap, and so
+// should we.
+export const clearThroat = () => {
   try {
-    const audio = new AudioContext();
+    voicebox ??= new AudioContext();
+    if (voicebox.state === 'suspended') voicebox.resume().catch(() => {});
+  } catch { /* no sound here: she still flaps */ }
+};
+
+export const cluck = () => {
+  clearThroat();
+  if (!voicebox) return;
+  try {
     for (const [start, length, from, to] of NOTES) {
-      const at = audio.currentTime + start;
-      const voice = audio.createOscillator();
-      const throat = audio.createBiquadFilter();
-      const volume = audio.createGain();
+      const at = voicebox.currentTime + start;
+      const voice = voicebox.createOscillator();
+      const throat = voicebox.createBiquadFilter();
+      const volume = voicebox.createGain();
       voice.type = 'sawtooth';
       voice.frequency.setValueAtTime(from, at);
       voice.frequency.exponentialRampToValueAtTime(to, at + length);
@@ -25,10 +36,9 @@ export const cluck = () => {
       volume.gain.setValueAtTime(0.0001, at);
       volume.gain.exponentialRampToValueAtTime(0.12, at + 0.015);
       volume.gain.exponentialRampToValueAtTime(0.0001, at + length);
-      voice.connect(throat).connect(volume).connect(audio.destination);
+      voice.connect(throat).connect(volume).connect(voicebox.destination);
       voice.start(at);
       voice.stop(at + length);
     }
-    setTimeout(() => { audio.close().catch(() => {}); }, 1000);
-  } catch { /* no sound here: she still flaps */ }
+  } catch { /* she still flaps */ }
 };

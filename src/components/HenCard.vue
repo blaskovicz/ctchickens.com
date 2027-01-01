@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useStore } from 'vuex';
+import HenBoard from './HenBoard.vue';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
 import { ageOf, bornAt, DEFAULT_NAME, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
-import { cluck } from '../composables/useCluck';
+import { CAME_FOR_HER } from '../composables/useLazyHen';
+import { clearThroat, cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE,
-  ageText, currentCarton, inCarton, inGrass, moodOf, nextTitle, prefersStillness, shortWait, titleFor, usePetHen,
+  ageText, currentCarton, inCarton, inGrass, moodOf, nextTitle, prefersStillness, shortWait, timeNow, titleFor, usePetHen,
+  type CareResult,
 } from '../composables/usePetHen';
 
 // Her card: who she is, looking after her, and her eggs. It exists only while it's open. PetHen gets
@@ -18,7 +22,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'update:visitor': [BreedId] }>();
 
-const { hen, shooed, roosting, cardOpen, adopt, care, collect, setShooed } = usePetHen();
+const store = useStore();
+const {
+  hen, flock, shooed, roosting, cardOpen, signedOut, onAccount, canSave, saving, waitingAtHome, leftBehind,
+  adopt, care, collect, setShooed, saveToAccount,
+} = usePetHen();
 const breedId = computed(() => hen.value?.breed ?? props.visitor);
 const breed = computed(() => breedOf(breedId.value));
 
@@ -28,7 +36,7 @@ const nameInput = ref('');
 const news = ref('');
 const act = ref<HenAct>('idle');
 const actCount = ref(0); // redraws her, so doing the same thing twice starts over
-const now = ref(Date.now());
+const now = ref(timeNow());
 let actTimer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
 
@@ -80,11 +88,16 @@ watch(news, () => {
   if (news.value) newsTimer = setTimeout(() => { news.value = ''; }, 8_000);
 });
 
+let afterThis: (() => void) | null = null; // jumps in once she's done with what she's doing
 const doSomething = (what: HenAct, next: () => void = standAround) => {
   clearTimeout(actTimer);
   act.value = what;
   actCount.value++;
-  actTimer = setTimeout(next, what === 'eat' || what === 'drink' ? MEAL_LASTS : ACT_LASTS);
+  actTimer = setTimeout(() => {
+    const then = afterThis ?? next;
+    afterThis = null;
+    then();
+  }, what === 'eat' || what === 'drink' ? MEAL_LASTS : ACT_LASTS);
 };
 const ownIdea = () => {
   const ideas = OWN_IDEAS.filter(idea => idea !== lastIdea);
@@ -102,10 +115,11 @@ const standAround = () => {
 };
 
 const keepHer = () => {
-  adopt(nameInput.value, props.visitor);
+  const moved = adopt(nameInput.value, props.visitor);
   trackEvent('hen_adopted', { breed: props.visitor });
   news.value = `${hen.value?.name} lives at the top of the page now. She could eat.`;
-  now.value = Date.now();
+  moved?.then(() => { now.value = timeNow(); });
+  now.value = timeNow();
   doSomething('flap');
   // The button that had focus is gone now.
   nextTick(() => root.value?.focus());
@@ -146,20 +160,48 @@ const reactToPetting = () => {
 const wait = (need: Need) => (hen.value ? readyIn(hen.value, need, now.value) : 0);
 
 const lookAfter = (need: Need) => {
+  clearThroat(); // the answer comes too late to start making sound on an iPhone
   const result = care(need);
   if (!result) return;
-  const { egg, refused } = result;
-  now.value = Date.now();
+  showCare(need, result);
+  // A saved hen starts eating right away, and the server says what came of it while she does.
+  result.later?.then((answer) => {
+    now.value = timeNow();
+    if (!root.value) return;
+    if (answer.egg) celebrate(answer.egg, () => { afterThis = () => doSomething('flap'); });
+    else if (answer.refused || result.refused) showCare(need, answer);
+  });
+};
+
+const celebrate = (egg: string, flap: () => void) => {
+  news.value = egg === 'gold' ? 'She laid a GOLD egg! Grab it before she notices.' : `She laid a ${egg} egg! Tap it to collect it.`;
+  trackEvent('hen_egg', { color: egg, total: hen.value?.eggs.length, saved: onAccount.value });
+  cluck();
+  flap();
+};
+
+const showCare = (need: Need, { egg, refused }: CareResult) => {
+  now.value = timeNow();
+  if (refused === 'asking') return notice();
+  if (refused === 'moving') {
+    news.value = `${hen.value?.name} is settling in. One moment.`;
+    return notice();
+  }
+  if (refused === 'failed') {
+    news.value = `${hen.value?.name ?? 'She'} didn't seem to notice. Try again in a moment.`;
+    return notice();
+  }
+  if (refused === 'other') {
+    news.value = `${hen.value?.name} isn't up for that right now.`;
+    return notice();
+  }
   if (refused) {
     news.value = roosting.value ? "She's asleep, and she's had plenty." : CARE[need].enough ?? '';
     notice();
     return;
   }
   if (egg) {
-    news.value = egg === 'gold' ? 'She laid a GOLD egg! Grab it before she notices.' : `She laid a ${egg} egg! Tap it to collect it.`;
-    trackEvent('hen_egg', { color: egg, total: hen.value?.eggs.length });
-    cluck();
-    doSomething(CARE[need].act, () => doSomething('flap'));
+    celebrate(egg, () => doSomething(CARE[need].act, () => doSomething('flap')));
   } else if (need === 'love') {
     reactToPetting();
   } else {
@@ -200,6 +242,58 @@ const poke = (egg: string, event: MouseEvent) => {
   );
 };
 
+// --- Her account ---
+const side = ref<'hen' | 'board'>('hen');
+const isAdmin = computed(() => store?.getters.isAdmin === true); // they look after the names, eggs or not
+const flip = () => {
+  side.value = side.value === 'hen' ? 'board' : 'hen';
+  stay();
+};
+
+// When a button goes away, whoever pressed it should still be in her card. Esc stops working otherwise.
+const stay = () => nextTick(() => root.value?.focus({ preventScroll: true }));
+
+const saveHer = async () => {
+  const name = hen.value?.name;
+  const result = await saveToAccount();
+  if (!root.value) return; // closed in the meantime
+  now.value = timeNow();
+  stay();
+  if (result === 'saved') {
+    news.value = `${name} is saved. Log in anywhere and she'll be there.`;
+    trackEvent('hen_saved');
+    doSomething('flap');
+  } else {
+    news.value = result === 'other' ? 'There was already a hen on your account.' : "That didn't go through. She's still safe in this browser.";
+  }
+};
+
+const logIn = () => {
+  trackEvent('hen_login');
+  // Logging in leaves the page. This brings her card back afterward.
+  try { sessionStorage.setItem(CAME_FOR_HER, '1'); } catch { /* they can open it again */ }
+  store?.dispatch('loginWithFacebook');
+};
+
+// Things to say once in this browser, not every visit.
+const SAID_KEY = 'pet-hen-said';
+const readSaid = (): string[] => {
+  try {
+    const said = JSON.parse(localStorage.getItem(SAID_KEY) ?? '[]');
+    return Array.isArray(said) ? said : [];
+  } catch { return []; }
+};
+const said = ref(readSaid());
+const saidThat = (what: string) => {
+  said.value = [...new Set([...readSaid(), what])];
+  try { localStorage.setItem(SAID_KEY, JSON.stringify(said.value)); } catch { /* it comes up again next time */ }
+  stay();
+};
+const suggestLogin = computed(() => signedOut.value && eggCount.value > 0 && !said.value.includes('login'));
+const suggestBoard = computed(() => !!flock.value && !flock.value.board.announced && !said.value.includes('board')
+  && flock.value.eggs.length > flock.value.brought);
+const aboutOther = computed(() => (leftBehind.value ? `other:${leftBehind.value.id}` : ''));
+
 const shoo = () => {
   setShooed(true);
   cardOpen.value = false;
@@ -221,7 +315,7 @@ const toggleWandering = () => {
 
 onMounted(() => {
   standAround();
-  clock = setInterval(() => { now.value = Date.now(); }, 60_000);
+  clock = setInterval(() => { now.value = timeNow(); }, 60_000);
   root.value?.focus();
 });
 
@@ -241,6 +335,7 @@ defineExpose({ root, portrait });
     role="dialog"
     :aria-label="hen ? hen.name : 'A hen'"
     tabindex="-1"
+    :class="{ flipped: side === 'board' }"
     @keydown.esc="cardOpen = false"
   >
     <button type="button" class="btn-close hen-close" :class="{ 'btn-close-white': roosting }" aria-label="Close" @click="cardOpen = false"></button>
@@ -257,6 +352,12 @@ defineExpose({ root, portrait });
       >
         <span class="hen-egg" :class="`hen-egg-${grass[0]}`"></span>
       </button>
+    </div>
+
+    <div v-if="waitingAtHome && !hen" class="p-3 pb-0">
+      <h2 class="h5 fw-bold mb-1">{{ waitingAtHome }} is on your account</h2>
+      <button type="button" class="btn btn-primary w-100 mb-3" @click="logIn">Log in to see her</button>
+      <p class="small text-muted border-top pt-3 mb-0">Or start over with someone new:</p>
     </div>
 
     <form v-if="!hen" class="p-3" @submit.prevent="keepHer">
@@ -279,11 +380,38 @@ defineExpose({ root, portrait });
       </div>
     </form>
 
+    <div v-else-if="side === 'board'" class="p-3">
+      <HenBoard @changed="stay">
+        <button v-if="signedOut" type="button" class="btn btn-sm btn-primary w-100" @click="logIn">Log in to put {{ hen.name }} on the board</button>
+        <button v-else type="button" class="btn btn-sm btn-primary w-100" :disabled="saving" @click="saveHer">Save {{ hen.name }} to your account to join in</button>
+      </HenBoard>
+      <button type="button" class="btn btn-sm btn-link w-100 mt-2" @click="flip">Back to {{ hen.name }}</button>
+    </div>
+
     <div v-else class="p-3">
-      <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
-      <p class="small text-muted mb-2">{{ breed.name }} · {{ age }}</p>
+      <div class="d-flex align-items-start gap-2">
+        <h2 class="h5 fw-bold mb-0 text-break flex-grow-1">{{ hen.name }}</h2>
+        <button v-if="hen.eggs.length || isAdmin" type="button" class="btn btn-sm hen-flip" aria-label="This month's leaderboard" title="This month's leaderboard" @click="flip">
+          <i class="bi bi-egg-fill" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="small text-muted mb-2">{{ breed.name }} · {{ age }}<i v-if="onAccount" class="bi bi-cloud-check ms-1" role="img" aria-label="Saved to your account" title="Saved to your account"></i></p>
       <!-- Only what someone just did is read aloud, not everything she gets up to. -->
       <p class="hen-news small mb-3"><span aria-live="polite">{{ news }}</span><span v-if="!news">{{ pastime }}</span></p>
+
+      <div v-if="leftBehind && !said.includes(aboutOther)" class="hen-note">
+        {{ leftBehind.name }} is still in this browser. She'll be here when you're logged out.
+        <button type="button" class="btn btn-link btn-sm p-0" @click="saidThat(aboutOther)">Got it</button>
+      </div>
+      <div v-else-if="suggestLogin" class="hen-note">
+        <button type="button" class="btn btn-link btn-sm p-0" @click="logIn">Log in</button> so {{ hen.name }} is here next time.
+        <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted" @click="saidThat('login')">No thanks</button>
+      </div>
+      <div v-else-if="suggestBoard" class="hen-note">
+        Want {{ hen.name }} on this month's leaderboard?
+        <button type="button" class="btn btn-link btn-sm p-0" @click="saidThat('board'); flip()">Take a look</button>
+        <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted" @click="saidThat('board')">No thanks</button>
+      </div>
 
       <div class="hen-needs mb-3">
         <div v-for="need in NEEDS" :key="need">
@@ -322,6 +450,9 @@ defineExpose({ root, portrait });
       </div>
 
       <p class="small text-muted mt-2 mb-2">{{ cartonLabel }}</p>
+      <button v-if="canSave" type="button" class="btn btn-sm btn-primary w-100 mb-2" :disabled="saving" @click="saveHer">
+        {{ saving ? 'Saving...' : `Save ${hen.name} to your account` }}
+      </button>
       <button type="button" class="btn btn-sm btn-outline-secondary w-100" @click="toggleWandering">
         <i class="bi me-1" :class="shooed ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>{{ shooed ? 'Time to free range' : 'Time to roost for the night' }}
       </button>
@@ -413,6 +544,13 @@ defineExpose({ root, portrait });
 .hen-portrait { position: relative; cursor: pointer; width: 104px; margin-bottom: 6px; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .hen-portrait.perched { transform: translateY(-18px); }
 
+.hen-flip { padding: 2px 8px; border-radius: 99px; background: #fef3c7; color: #b45309; }
+.hen-flip:hover { background: #fde68a; }
+.hen-note { margin-bottom: 1rem; padding: 6px 10px; border-radius: 8px; background: #eff6ff; font-size: 0.85rem; }
+.hen-note .btn { vertical-align: baseline; }
+.hen-card.flipped { animation: turn-over 0.35s ease; }
+@keyframes turn-over { from { transform: perspective(900px) rotateY(70deg); } }
+
 .hen-news { min-height: 1.5em; font-weight: 600; }
 .hen-needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .hen-meter { height: 7px; margin-bottom: 6px; border-radius: 99px; background: #e5e7eb; overflow: hidden; }
@@ -485,6 +623,7 @@ defineExpose({ root, portrait });
 @media (prefers-reduced-motion: reduce) {
   .hen-egg, .hen-laid { animation: none; }
   .hen-heart { display: none; }
+  .hen-card.flipped { animation: none; }
   .hen-zs i { animation: none; }
   .hen-zs i:first-child { opacity: 0.9; }
   .hen-yard::before, .hen-moon, .hen-perch, .hen-portrait { transition: none; }

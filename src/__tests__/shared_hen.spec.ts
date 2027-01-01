@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ageOf, alignDays, arrivingHungry, bornAt, canLay, careFor, isContent, NEEDS, needLevel, readyIn, type Hen,
 } from '../shared-hen';
+import { cleanName } from '../shared-hen';
 import { BREED_IDS, breedOf } from '../henBreeds';
 
 const HOUR = 60 * 60 * 1000;
@@ -91,6 +92,19 @@ describe('shared hen rules', () => {
   it('keeps fields it does not know', () => {
     const future = { ...hen(), hat: 'bonnet' } as Hen;
     expect(cared(future, NOON, TODAY).hen).toMatchObject({ hat: 'bonnet' });
+  });
+
+  it('tidies names without spoiling real ones', () => {
+    for (const fine of ['Dolly', 'Dolly Parton', 'Zoë', 'José 2', 'Nguyễn', 'दॉली', 'ドリー', '돌리', 'دوللي', 'Dolly 👩‍🌾', '👨‍👩‍👧', '1️⃣', '!!!']) {
+      expect(cleanName(fine), fine).toBe(fine);
+    }
+    // Nothing anyone could see: blanks, a lone joiner, Hangul and braille fillers, soft hyphens, marks on nothing.
+    for (const nothing of ['', '   ', '\u200d', '\u3164', '\u115f\u1160', '\u2800\u2800', '\u00ad\u00ad', '\ufeff', '\u0301', '\u202e', '\ud83d']) {
+      expect(cleanName(nothing), JSON.stringify(nothing)).toBe('Henrietta');
+    }
+    expect(cleanName(`D${'\u0301'.repeat(19)}olly`)).toBe('D\u0301\u0301olly');
+    expect(cleanName('abc\u202egnp.\u0000exe')).toBe('abcgnp.exe');
+    expect(cleanName('x'.repeat(50))).toHaveLength(20);
   });
 
   it('ages a year a month', () => {
