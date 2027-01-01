@@ -7,7 +7,7 @@ import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
 import { ageOf, bornAt, DEFAULT_NAME, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
 import { CAME_FOR_HER } from '../composables/useLazyHen';
-import { cluck } from '../composables/useCluck';
+import { clearThroat, cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE,
   ageText, currentCarton, inCarton, inGrass, moodOf, nextTitle, prefersStillness, shortWait, timeNow, titleFor, usePetHen,
@@ -24,7 +24,7 @@ const emit = defineEmits<{ 'update:visitor': [BreedId] }>();
 
 const store = useStore();
 const {
-  hen, flock, shooed, roosting, cardOpen, signedOut, onAccount, canSave, waitingAtHome, leftBehind,
+  hen, flock, shooed, roosting, cardOpen, signedOut, onAccount, canSave, saving, waitingAtHome, leftBehind,
   adopt, care, collect, setShooed, saveToAccount,
 } = usePetHen();
 const breedId = computed(() => hen.value?.breed ?? props.visitor);
@@ -115,10 +115,10 @@ const standAround = () => {
 };
 
 const keepHer = () => {
-  const saving = adopt(nameInput.value, props.visitor);
+  const moved = adopt(nameInput.value, props.visitor);
   trackEvent('hen_adopted', { breed: props.visitor });
   news.value = `${hen.value?.name} lives at the top of the page now. She could eat.`;
-  saving?.then(() => { now.value = timeNow(); });
+  moved?.then(() => { now.value = timeNow(); });
   now.value = timeNow();
   doSomething('flap');
   // The button that had focus is gone now.
@@ -160,6 +160,7 @@ const reactToPetting = () => {
 const wait = (need: Need) => (hen.value ? readyIn(hen.value, need, now.value) : 0);
 
 const lookAfter = (need: Need) => {
+  clearThroat(); // the answer comes too late to start making sound on an iPhone
   const result = care(need);
   if (!result) return;
   showCare(need, result);
@@ -168,8 +169,7 @@ const lookAfter = (need: Need) => {
     now.value = timeNow();
     if (!root.value) return;
     if (answer.egg) celebrate(answer.egg, () => { afterThis = () => doSomething('flap'); });
-    else if (answer.refused === 'failed') news.value = `${hen.value?.name ?? 'She'} didn't seem to notice. Try again in a moment.`;
-    else if (answer.refused) showCare(need, answer);
+    else if (answer.refused || result.refused) showCare(need, answer);
   });
 };
 
@@ -182,6 +182,19 @@ const celebrate = (egg: string, flap: () => void) => {
 
 const showCare = (need: Need, { egg, refused }: CareResult) => {
   now.value = timeNow();
+  if (refused === 'asking') return notice();
+  if (refused === 'moving') {
+    news.value = `${hen.value?.name} is settling in. One moment.`;
+    return notice();
+  }
+  if (refused === 'failed') {
+    news.value = `${hen.value?.name ?? 'She'} didn't seem to notice. Try again in a moment.`;
+    return notice();
+  }
+  if (refused === 'other') {
+    news.value = `${hen.value?.name} isn't up for that right now.`;
+    return notice();
+  }
   if (refused) {
     news.value = roosting.value ? "She's asleep, and she's had plenty." : CARE[need].enough ?? '';
     notice();
@@ -234,17 +247,18 @@ const side = ref<'hen' | 'board'>('hen');
 const isAdmin = computed(() => store?.getters.isAdmin === true); // they look after the names, eggs or not
 const flip = () => {
   side.value = side.value === 'hen' ? 'board' : 'hen';
-  // The button that had focus is gone now.
-  nextTick(() => root.value?.focus({ preventScroll: true }));
+  stay();
 };
 
-const saving = ref(false);
+// When a button goes away, whoever pressed it should still be in her card. Esc stops working otherwise.
+const stay = () => nextTick(() => root.value?.focus({ preventScroll: true }));
+
 const saveHer = async () => {
   const name = hen.value?.name;
-  saving.value = true;
   const result = await saveToAccount();
-  saving.value = false;
+  if (!root.value) return; // closed in the meantime
   now.value = timeNow();
+  stay();
   if (result === 'saved') {
     news.value = `${name} is saved. Log in anywhere and she'll be there.`;
     trackEvent('hen_saved');
@@ -273,6 +287,7 @@ const said = ref(readSaid());
 const saidThat = (what: string) => {
   said.value = [...new Set([...readSaid(), what])];
   try { localStorage.setItem(SAID_KEY, JSON.stringify(said.value)); } catch { /* it comes up again next time */ }
+  stay();
 };
 const suggestLogin = computed(() => signedOut.value && eggCount.value > 0 && !said.value.includes('login'));
 const suggestBoard = computed(() => !!flock.value && !flock.value.board.announced && !said.value.includes('board')
@@ -366,7 +381,7 @@ defineExpose({ root, portrait });
     </form>
 
     <div v-else-if="side === 'board'" class="p-3">
-      <HenBoard>
+      <HenBoard @changed="stay">
         <button v-if="signedOut" type="button" class="btn btn-sm btn-primary w-100" @click="logIn">Log in to put {{ hen.name }} on the board</button>
         <button v-else type="button" class="btn btn-sm btn-primary w-100" :disabled="saving" @click="saveHer">Save {{ hen.name }} to your account to join in</button>
       </HenBoard>

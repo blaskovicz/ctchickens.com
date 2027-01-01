@@ -229,7 +229,9 @@ const hen = computed<Hen | null>(() => {
 
 // Whether it's known which hen to show. Until then, show none.
 const present = computed(() => !outdated.value && (status.value === 'signed-out' || status.value === 'ready'));
-const lost = computed(() => !outdated.value && status.value === 'lost' && account.remembered.value);
+// Logged in, but it isn't known which hen is theirs. Say so to anyone who'd miss one.
+const lost = computed(() => !outdated.value && status.value === 'lost'
+  && (account.remembered.value || (browserHen.value !== null && !browserHen.value.saved)));
 // Kept, but staying in. A visiting hen can only be shooed.
 const roosting = computed(() => hen.value !== null && shooed.value);
 
@@ -245,7 +247,9 @@ export const timeNow = () => (onAccount.value ? account.serverNow() : Date.now()
 
 export interface CareResult {
   egg: string | null;
-  refused: 'too_soon' | 'failed' | null;
+  // 'asking' isn't a no: it takes the server's clock to tell. 'other' is a reason this page doesn't know,
+  // from a newer server.
+  refused: 'too_soon' | 'asking' | 'moving' | 'failed' | 'other' | null;
   // For a saved hen: what the server made of it. Until then the rest is a good guess.
   later?: Promise<CareResult>;
 }
@@ -254,35 +258,56 @@ const asking = new Set<Need>();
 const careOnAccount = (from: Flock, id: string, need: Need): CareResult => {
   const now = timeNow();
   const fine: CareResult = { egg: null, refused: null };
-  if (readyIn(from.hens[id]!, need, now) > 0) return { egg: null, refused: 'too_soon' };
+  const sure = account.knowsTime.value;
+  const early = readyIn(from.hens[id]!, need, now) > 0;
+  if (sure && early) return { egg: null, refused: 'too_soon' };
   // Petting is unlimited, and mostly just for show.
-  if (!careCounts(from, id, need, now)) return fine;
-  if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: 'too_soon' };
+  if (sure && !careCounts(from, id, need, now)) return fine;
+  if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: 'asking' };
   asking.add(need);
   const later = account.send({ action: 'care', hen: id, need }).then((answer): CareResult => {
     asking.delete(need);
-    if (!answer) return { egg: null, refused: 'failed' };
+    if (!answer) {
+      // No answer, but it has looked again since. Go by what's there.
+      const after = flock.value;
+      if (after && after.eggs.length > from.eggs.length) return { egg: after.eggs[after.eggs.length - 1]!.color, refused: null };
+      const tended = after?.hens[id]?.caredAt[need];
+      return tended !== undefined && tended !== from.hens[id]!.caredAt[need] ? fine : { egg: null, refused: 'failed' };
+    }
     const laid = answer.events.find(event => event.type === 'laid');
-    return { egg: laid?.color ?? null, refused: answer.refused === 'no_hen' ? 'failed' : answer.refused };
+    const { refused } = answer;
+    return { egg: laid?.color ?? null, refused: refused === null || refused === 'too_soon' ? refused : 'other' };
   });
-  return { ...fine, later };
+  return early ? { egg: null, refused: 'asking', later } : { ...fine, later };
 };
+
+// However it's learned that the account's hen is this browser's, remember it, or she'd be offered to
+// whoever logs in here next. The answer to a save can get lost after she's been saved.
+watch(flock, () => {
+  const saved = flock.value && mainHen(flock.value);
+  const mine = browserHen.value;
+  if (!saved || !mine || mine.saved || saved[1].browserId !== mine.id) return;
+  refresh();
+  if (browserHen.value?.id !== mine.id) return;
+  browserHen.value = { ...browserHen.value, saved: true };
+  save();
+}, { flush: 'sync' });
+
+// On while she's being copied. Anything done to the browser's hen now would be left behind.
+const saving = ref(false);
 
 const saveToAccount = async (): Promise<'saved' | 'other' | 'failed'> => {
   const mine = browserHen.value;
-  if (!mine || !canSave.value) return 'failed';
+  if (!mine || !canSave.value || saving.value) return 'failed';
   const { id, name, breed, adoptedAt, eggs, eggDays, collected } = mine;
-  const answer = await account.send({ action: 'save', hen: { id, name, breed, adoptedAt, eggs, eggDays, collected } });
-  const saved = answer?.flock && mainHen(answer.flock);
+  saving.value = true;
+  await account.send({ action: 'save', hen: { id, name, breed, adoptedAt, eggs, eggDays, collected } });
+  saving.value = false;
+  // By what's there now, not by whether the answer arrived.
+  const saved = flock.value && mainHen(flock.value);
   if (!saved) return 'failed';
   // Another device may have gotten there first with a different hen.
-  if (saved[1].browserId !== id) return 'other';
-  refresh();
-  if (browserHen.value?.id === id) {
-    browserHen.value = { ...browserHen.value, saved: true };
-    save();
-  }
-  return 'saved';
+  return saved[1].browserId === id ? 'saved' : 'other';
 };
 
 export const prefersStillness = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -299,9 +324,15 @@ export function usePetHen() {
     signedOut,
     onAccount,
     canSave,
+    saving,
     waitingAtHome,
     leftBehind,
-    refresh,
+    // Another tab changed something.
+    catchUp() {
+      const had = browserHen.value?.saved;
+      refresh();
+      if (browserHen.value?.saved && !had) account.reload();
+    },
     start: account.start,
     saveToAccount,
     openCard() {
@@ -319,6 +350,7 @@ export function usePetHen() {
     care(need: Need): CareResult | null {
       const saved = flock.value && mainHen(flock.value);
       if (onAccount.value && flock.value && saved) return careOnAccount(flock.value, saved[0], need);
+      if (saving.value) return { egg: null, refused: need === 'love' ? null : 'moving' };
       refresh();
       if (!hen.value) return null;
       const now = Date.now();
@@ -331,6 +363,7 @@ export function usePetHen() {
     },
     // Picks up the oldest egg in the grass.
     collect(): string | null {
+      if (saving.value) return null;
       if (!onAccount.value) refresh();
       const egg = hen.value && inGrass(hen.value)[0];
       if (!hen.value || !egg) return null;

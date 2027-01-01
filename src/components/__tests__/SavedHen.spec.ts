@@ -6,7 +6,7 @@ import { playFlock, connecticutDay, type Flock } from '../../shared-flock';
 
 // A hen saved to an account, with a stand-in server that runs the real rules.
 vi.mock('../../firebase', () => ({ trackEvent: vi.fn(), db: {}, functions: {} }));
-vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn() }));
+vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn(), clearThroat: vi.fn() }));
 vi.mock('../../composables/useHenAccount', async () => (await import('../../__tests__/fake-hen-account')).makeFakeAccount());
 const boardRows = vi.hoisted(() => ({ rows: [] as { id: string; name: string; breed: string; eggs: number; gold: number }[], fails: false }));
 const hideHen = vi.hoisted(() => vi.fn());

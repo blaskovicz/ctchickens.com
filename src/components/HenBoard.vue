@@ -13,6 +13,8 @@ import { CARTON_SIZE, placesOf, timeNow, usePetHen } from '../composables/usePet
 const SHOWN = 10;
 const RANKED_FROM = 3; // fewer hens than this isn't a competition yet
 
+const emit = defineEmits<{ changed: [] }>(); // a button may be gone, so the card takes the focus back
+
 const store = useStore();
 const { hen, flock, onAccount, setBoard } = usePetHen();
 
@@ -51,6 +53,7 @@ const change = async (on: boolean) => {
   else if (on) trackEvent('hen_board_joined');
   await load();
   busy.value = false;
+  emit('changed');
 };
 
 // Admins only, for a name that shouldn't be up there. The server checks.
@@ -59,12 +62,15 @@ const hide = async (row: Row) => {
   busy.value = true;
   problem.value = '';
   try {
-    await httpsCallable(functions, 'hideHen')({ month, id: row.id });
+    const { data } = await httpsCallable<unknown, { hidden: boolean }>(functions, 'hideHen')({ month, id: row.id });
+    // She left and joined again since this list was read, which gave her a new row.
+    if (!data.hidden) problem.value = `${row.name} had moved. Check the list again.`;
   } catch {
     problem.value = `Couldn't hide ${row.name}.`;
   }
   await load();
   busy.value = false;
+  emit('changed');
 };
 
 onMounted(() => {

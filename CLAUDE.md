@@ -102,7 +102,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 - `getMemberships` — owner or admin: plan, due date and payments for the given farm slugs, without the private notes. Owners can't read `memberships` directly. Feeds the farm page membership card (`FarmMembership.vue`) and My Farms on `/profile`
 - `setLocalEmail` / `verifyLocalEmail` — HMAC-verified local notification email flow for users without a Facebook email
 - `tendFlock` — everything a member does with their saved hen (`save`, `care`, `collect`, `joinBoard`, `leaveBoard`). The browser says what they did; the rules in `src/shared-flock.ts` decide, in one transaction, and the whole flock comes back. A new feature is a new action, not a new function. Logic in `functions/src/henFlock.ts`
-- `hideHen` — admin only: takes a hen off the leaderboard and keeps her off. To undo it, set `board.hidden` to false on her flock in the console
+- `hideHen` — admin only: takes a hen off the leaderboard and keeps her off. To undo it, set `board.hidden` to false on her flock in the console. She's back with her next egg, or right away if her owner leaves the board and joins again
 - `initiatePeerThread` — finds or creates a peer-to-peer thread; runs server-side because client rules forbid cross-user reads
 - `cloneExpiredClassified` — re-lists an expired classified as a new active listing
 

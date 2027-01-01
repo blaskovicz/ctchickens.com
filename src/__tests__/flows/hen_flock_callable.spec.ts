@@ -1,6 +1,6 @@
 /**
  * The hen functions and rules the way the website meets them: real logins, callables and Firestore
- * rules, on the emulators. Skipped when they aren't running.
+ * rules, on the emulators. Skipped when they aren't running, except in CI.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { httpsCallable } from 'firebase/functions';
@@ -28,7 +28,8 @@ try {
 const hen = { id: 'b1', name: 'Dolly', breed: 'silkie', adoptedAt: Date.now(), eggs: ['cream'], eggDays: [null], collected: 1 };
 const denied = { code: 'permission-denied' };
 
-describe.skipIf(!emulatorAvailable)('tendFlock and hideHen', () => {
+// In CI they must run, so a broken emulator fails instead of passing quietly.
+describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', () => {
   const tend = async (data: unknown) => (await httpsCallable<unknown, { flock: Flock; refused: string | null }>(functions, 'tendFlock')(data)).data;
   const login = async (email: string, admin = false) => {
     const user = await createTestUser(email, 'Someone', admin);

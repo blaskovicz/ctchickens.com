@@ -5,7 +5,7 @@ import { createStore } from 'vuex';
 
 vi.mock('../../firebase', () => ({ trackEvent: vi.fn(), db: {}, functions: {} }));
 vi.mock('../../composables/useHenAccount', async () => (await import('../../__tests__/fake-hen-account')).makeFakeAccount());
-vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn() }));
+vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn(), clearThroat: vi.fn() }));
 
 const page = { template: '<div/>' };
 const loginWithFacebook = vi.fn();

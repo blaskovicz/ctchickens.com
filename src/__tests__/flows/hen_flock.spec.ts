@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Saved hens against the real Firestore emulator: everything that depends on transactions. Uses its own
- * project, so other tests don't interfere. Skipped when the emulator isn't running.
+ * project, so other tests don't interfere. Skipped when the emulator isn't running, except in CI.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 // The functions package's own copy, so its types match this Firestore.
@@ -21,7 +21,8 @@ try {
 const NOON = Date.UTC(2027, 0, 10, 17);
 const DAY = 24 * 60 * 60 * 1000;
 
-describe.skipIf(!emulatorAvailable)('saved hens', () => {
+// In CI they must run, so a broken emulator fails instead of passing quietly.
+describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
   const db = getFirestore(initializeApp({ projectId: 'demo-hen-flock' }, 'hen-flock'));
   let uid = '';
@@ -66,22 +67,25 @@ describe.skipIf(!emulatorAvailable)('saved hens', () => {
 
   it('leaves no row behind when she leaves, or is hidden, while laying', async () => {
     for (const how of ['leave', 'hide'] as const) {
-      uid = `${uid}-${how}`;
-      await moveIn();
-      for (const day of [0, 1, 2]) {
-        const now = NOON + day * DAY;
-        await send({ action: 'joinBoard' }, now);
-        await ready(now);
+      // A new member each time, because a hidden hen stays hidden and would prove nothing the second time.
+      for (let run = 0; run < 5; run++) {
+        uid = `member-${Date.now()}-${++next}`;
+        await moveIn();
+        await send({ action: 'joinBoard' });
+        // With a row already up, and another egg on the way.
+        await ready(NOON - DAY);
+        await care('love', NOON - DAY);
+        expect(await rows()).toHaveLength(1);
+        await ready();
         const id = await henId();
         const boardId = (await flock())!.board.id;
         await Promise.all([
-          send({ action: 'care', hen: id, need: 'love' }, now),
-          how === 'leave' ? send({ action: 'leaveBoard' }, now) : hideHenOnBoard(db, { month: '2027-01', id: boardId }),
+          send({ action: 'care', hen: id, need: 'love' }),
+          how === 'leave' ? send({ action: 'leaveBoard' }) : hideHenOnBoard(db, { month: '2027-01', id: boardId }),
         ]);
-        expect(await rows(), `${how}, day ${day}`).toEqual([]);
-        if (how === 'hide') await send({ action: 'leaveBoard' }, now);
+        expect(await rows(), `${how}, run ${run}`).toEqual([]);
+        expect((await flock())!.months['2027-01']).toEqual({ eggs: 2, gold: 0 });
       }
-      expect((await flock())!.months['2027-01']).toEqual({ eggs: 3, gold: 0 });
     }
   }, 40000);
 

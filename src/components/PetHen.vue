@@ -18,7 +18,7 @@ const COMES_BACK_AFTER = 3 * 60_000;
 const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: when she last walked
 
 const route = useRoute();
-const { hen, shooed, roosting, cardOpen, present, lost, onAccount, signedOut, refresh, start, openCard } = usePetHen();
+const { hen, shooed, roosting, cardOpen, present, lost, onAccount, signedOut, catchUp, start, openCard } = usePetHen();
 const onHenPage = computed(() => present.value && isHenPage(route.name));
 
 // Whoever wanders in, until someone keeps her.
@@ -244,7 +244,7 @@ watch([present, signedOut], () => {
 
 const reloadPage = () => window.location.reload();
 
-const onStorage = (e: StorageEvent) => { if (e.key === HEN_KEY) refresh(); };
+const onStorage = (e: StorageEvent) => { if (e.key === HEN_KEY) catchUp(); };
 
 // Her buttons outside the card, in the places App.vue keeps for them.
 const navSpot = ref<HTMLElement | null>(null);

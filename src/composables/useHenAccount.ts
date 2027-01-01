@@ -24,6 +24,7 @@ const flock = shallowRef<Flock | null>(null);
 // Whether this browser has shown a saved hen before, and so should say something if it can't.
 const remembered = ref(false);
 let ahead = 0; // how far the server's clock is ahead of this one
+const knowsTime = ref(false); // only an answer tells. Until then this device's clock could be wrong
 let uid: string | null = null;
 let visit = 0; // changes with the login, so an answer meant for someone else is dropped
 let line: Promise<unknown> = Promise.resolve();
@@ -44,13 +45,19 @@ const take = (next: Flock | null) => {
   if (next) remember(true);
 };
 
+// From a newer version of the site, in a way this one can't follow.
+const check = (saved: Flock | null) => {
+  if (saved && saved.v > KNOWN_VERSION) throw new Error('This page is out of date.');
+};
+
 const read = async () => {
   const mine = visit;
+  const before = flock.value;
   const saved = readFlock((await readOnce(doc(db, 'flocks', uid!))).data());
   if (mine !== visit) return;
-  // From a newer version of the site, in a way this one can't follow.
-  if (saved && saved.v > KNOWN_VERSION) throw new Error('This page is out of date.');
-  take(saved);
+  check(saved);
+  // Finding nothing is old news if she was saved while this was looking.
+  if (saved || flock.value === before) take(saved);
   status.value = 'ready';
 };
 
@@ -71,6 +78,7 @@ const arrive = (who: string | null) => {
   uid = who;
   flock.value = null;
   ahead = 0;
+  knowsTime.value = false;
   line = Promise.resolve();
   if (who === null) {
     remember(false);
@@ -99,8 +107,11 @@ const send = (action: FlockAction): Promise<Answer | null> => {
     try {
       const { data } = await httpsCallable<FlockAction, Answer>(functions, 'tendFlock', { timeout: TOO_SLOW })(action);
       if (mine !== visit) return null;
+      const next = readFlock(data.flock);
+      check(next);
       ahead = data.now - Date.now();
-      take(readFlock(data.flock));
+      knowsTime.value = true;
+      take(next);
       return data;
     } catch {
       // Too slow isn't the same as not done. Not a logout either: a failed security check looks like one.
@@ -114,4 +125,4 @@ const send = (action: FlockAction): Promise<Answer | null> => {
 
 const serverNow = () => Date.now() + ahead;
 
-export const useHenAccount = () => ({ status, flock, remembered, start, reload, send, serverNow });
+export const useHenAccount = () => ({ status, flock, remembered, knowsTime, start, reload, send, serverNow });
