@@ -1,49 +1,17 @@
-import { ref } from 'vue';
-import { breedOf, DEFAULT_BREED, type BreedId } from '../henBreeds';
+import { computed, ref } from 'vue';
+import { DEFAULT_BREED, type BreedId } from '../henBreeds';
+import { alignDays, arrivingHungry, careFor, isContent, needLevel, NEEDS, type Cares, type Hen, type Need } from '../shared-hen';
 import { HEN_KEY } from './useLazyHen';
 
-// The pet hen lives in this browser only. Nothing about her is sent to Firebase.
+// The pet hen lives in this browser only. Nothing about her is sent to Firebase. Her rules are in
+// shared-hen.ts. This is where she's kept, and how she's described.
 
-export type Need = 'food' | 'water' | 'love';
-
-// Breeds and egg colors are plain strings here, because a newer version of the site may have saved one
-// this code has never heard of. Any field this code doesn't know is carried along too.
-export interface Hen {
-  id: string;
-  adoptedAt: number; // ms
-  name: string;
-  breed: string;
-  caredAt: Record<Need, number>; // when each need was last topped up, in ms
-  eggs: string[];    // every egg she's laid, oldest first
-  collected: number; // how many of those are in the carton; the rest are in the grass
-  lastEggDay: string | null; // YYYY-MM-DD, by this device's clock
-}
-
-export const NEEDS: Need[] = ['food', 'water', 'love'];
 export const DEFAULT_NAME = 'Henrietta';
 export const MAX_NAME_LENGTH = 20;
 export const CARTON_SIZE = 12;
 
-// A full need runs out in a day and a half. Nothing bad happens at zero: she only gets grumpy.
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
-const RUNS_OUT_AFTER = 36 * HOUR;
-const CONTENT = 0.6;
+const DAY = 24 * 60 * 60 * 1000;
 const GRUMPY = 0.2;
-
-export const needLevel = (hen: Hen, need: Need, now = Date.now()) =>
-  Math.min(1, Math.max(0, 1 - (now - hen.caredAt[need]) / RUNS_OUT_AFTER));
-
-// How long she's had enough for. Well under the time it takes to stop being content, so a wait never
-// costs anyone an egg. She can always be petted.
-const ENOUGH_FOR: Record<Need, number> = { food: 6 * HOUR, water: 3 * HOUR, love: 0 };
-
-// Milliseconds until she'll take more, or 0 if she will now.
-export const readyIn = (hen: Hen, need: Need, now = Date.now()) => {
-  const since = now - hen.caredAt[need];
-  // Below zero means the device's clock was set back. Don't make them wait for it to catch up.
-  return since < 0 ? 0 : Math.max(0, ENOUGH_FOR[need] - since);
-};
 
 // "6h", or "45m" in the last hour.
 export const shortWait = (ms: number) => {
@@ -54,45 +22,26 @@ export const shortWait = (ms: number) => {
 // randomUUID is missing on older phones.
 const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-const dayOf = (at: number) => {
+// By this device's clock and time zone.
+export const dayOf = (at: number) => {
   const date = new Date(at);
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
 };
 
-// She arrives a little hungry, so the first visit has something to do.
-export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => {
-  const arrived = now - RUNS_OUT_AFTER * 0.65;
-  return {
-    id: newId(),
-    adoptedAt: now,
-    name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
-    breed,
-    caredAt: { food: arrived, water: arrived, love: arrived },
-    eggs: [],
-    collected: 0,
-    lastEggDay: null,
-  };
-};
-
-// Her breed decides the color, except for the odd gold one.
-const GOLD_CHANCE = 0.04;
-
-// Tops up one need. Once all three are looked after she lays, at most once a day.
-export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.random()) => {
-  if (readyIn(hen, need, now) > 0) return { hen, egg: null };
-  const cared: Hen = { ...hen, caredAt: { ...hen.caredAt, [need]: now } };
-  const today = dayOf(now);
-  if (cared.lastEggDay === today || NEEDS.some(n => needLevel(cared, n, now) < CONTENT)) {
-    return { hen: cared, egg: null };
-  }
-  const egg = roll < GOLD_CHANCE ? 'gold' : breedOf(cared.breed).egg;
-  return { hen: { ...cared, eggs: [...cared.eggs, egg], lastEggDay: today }, egg };
-};
+export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => ({
+  id: newId(),
+  adoptedAt: now,
+  name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
+  breed,
+  caredAt: arrivingHungry(now),
+  eggs: [],
+  eggDays: [],
+  collected: 0,
+  lastEggDay: null,
+});
 
 export const inCarton = (hen: Hen) => hen.eggs.slice(0, hen.collected);
 export const inGrass = (hen: Hen) => hen.eggs.slice(hen.collected);
-
-export const isContent = (hen: Hen, now = Date.now()) => NEEDS.every(need => needLevel(hen, need, now) >= CONTENT);
 
 const WANTS: Record<Need, [string, string]> = {
   food: ['could eat.', 'is pecking at your shoelaces.'],
@@ -104,7 +53,7 @@ const WANTS: Record<Need, [string, string]> = {
 export const moodOf = (hen: Hen, now = Date.now()): string => {
   const need = NEEDS.reduce((a, b) => (needLevel(hen, b, now) < needLevel(hen, a, now) ? b : a));
   const level = needLevel(hen, need, now);
-  if (level >= CONTENT) return `${hen.name} is very pleased with herself.`;
+  if (isContent(hen, now)) return `${hen.name} is very pleased with herself.`;
   return `${hen.name} ${WANTS[need][level < GRUMPY ? 1 : 0]}`;
 };
 
@@ -117,6 +66,13 @@ const TITLES: [number, string][] = [
   [0, 'New Chicken Person'],
 ];
 export const titleFor = (eggs: number) => TITLES.find(([least]) => eggs >= least)![1];
+
+// "1 year old", or "1 year, 3 months old".
+export const ageText = ({ years, months }: { years: number; months: number }): string => {
+  const parts: [number, string][] = [[years, 'year'], [months, 'month']];
+  const said = parts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`);
+  return said.length ? `${said.join(', ')} old` : 'Brand new';
+};
 
 // "5 more eggs to Half-Dozen Hero", or null at the top.
 export const nextTitle = (eggs: number): string | null => {
@@ -146,6 +102,14 @@ interface Saved {
   damaged: boolean; // there was a hen, but she can't be read
 }
 
+// Each egg's day, lined up with the eggs. The newest one's is known even if it was laid by a tab that
+// doesn't save days.
+const readEggDays = (days: unknown, eggs: number, lastEggDay: string | null) => {
+  const read = alignDays(Array.isArray(days) ? days.map(readDay) : [], eggs);
+  if (eggs > 0) read[eggs - 1] ??= lastEggDay;
+  return read;
+};
+
 const readDay = (day: unknown): string | null => {
   if (typeof day !== 'string') return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
@@ -158,6 +122,7 @@ const readHen = (hen: any, now: number): Hen | null => {
     && NEEDS.every(n => Number.isFinite(hen.caredAt?.[n]))
     && Array.isArray(hen.eggs) && hen.eggs.every((egg: unknown) => typeof egg === 'string');
   if (!readable) return null;
+  const lastEggDay = readDay(hen.lastEggDay);
   const counted = Number.isInteger(hen.collected) && hen.collected >= 0 && hen.collected <= hen.eggs.length;
   return {
     ...hen,
@@ -166,7 +131,8 @@ const readHen = (hen: any, now: number): Hen | null => {
     adoptedAt: Number.isFinite(hen.adoptedAt) ? hen.adoptedAt : now - hen.eggs.length * DAY,
     breed: typeof hen.breed === 'string' ? hen.breed : DEFAULT_BREED,
     collected: counted ? hen.collected : hen.eggs.length,
-    lastEggDay: readDay(hen.lastEggDay),
+    lastEggDay,
+    eggDays: readEggDays(hen.eggDays, hen.eggs.length, lastEggDay),
   };
 };
 
@@ -190,6 +156,8 @@ const saved = parseSaved(read());
 const hen = ref<Hen | null>(saved.hen);
 const shooed = ref(saved.shooed);
 const cardOpen = ref(false);
+// Kept, but staying in. A visiting hen can only be shooed.
+const roosting = computed(() => hen.value !== null && shooed.value);
 // This tab is out of date. She stays away, untouched, until the page is reloaded.
 const outdated = ref(saved.newer);
 let extra = saved.extra;
@@ -227,10 +195,13 @@ const refresh = () => {
   extra = found.extra;
 };
 
+export const prefersStillness = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 export function usePetHen() {
   return {
     hen,
     shooed,
+    roosting,
     cardOpen,
     outdated,
     refresh,
@@ -243,13 +214,15 @@ export function usePetHen() {
       shooed.value = false;
       save();
     },
-    care(need: Need): string | null {
+    care(need: Need): Cares | null {
       refresh();
       if (!hen.value) return null;
-      const result = careFor(hen.value, need);
+      const now = Date.now();
+      const result = careFor(hen.value, need, { now, day: dayOf(now), random: Math.random });
+      if (result.refused) return result;
       hen.value = result.hen;
       save();
-      return result.egg;
+      return result;
     },
     // Picks up the oldest egg in the grass.
     collect(): string | null {
