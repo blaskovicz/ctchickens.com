@@ -46,12 +46,13 @@ In suggested order. The recommendation is advice; the status is what has been de
 | 4 | [hen-or-roo](20261229_hen-or-roo.proposed.md) | proposed | Build after the contest, reusing its code | Small after the contest |
 | 5 | [egg-log](20261229_egg-log.proposed.md) | proposed | Build a browser-only version | Small |
 | 6 | [hen-flock](20270101_hen-flock.proposed.md) | proposed | Build a small version and release it quietly | Medium |
-| 7 | [town-chicken-rules](20261229_town-chicken-rules.proposed.md) | proposed | Try 20-30 towns | Small code, large research |
-| 8 | [chick-calendar](20261229_chick-calendar.proposed.md) | proposed | Ask farms in January, then decide | Small to medium |
-| 9 | [breed-quiz](20261229_breed-quiz.proposed.md) | proposed | Later | Small to medium |
-| 10 | [breed-alerts](20261229_breed-alerts.proposed.md) | proposed | Later | Medium |
-| 11 | [flock-map](20261229_flock-map.proposed.md) | proposed | Skip | Medium |
-| 12 | [coop-tour](20261229_coop-tour.proposed.md) | proposed | Skip | Large |
+| 7 | [hen-coop](20270101_hen-coop.proposed.md) | proposed | After hen-flock, if people come back. Open it small | Medium, then bit by bit |
+| 8 | [town-chicken-rules](20261229_town-chicken-rules.proposed.md) | proposed | Try 20-30 towns | Small code, large research |
+| 9 | [chick-calendar](20261229_chick-calendar.proposed.md) | proposed | Ask farms in January, then decide | Small to medium |
+| 10 | [breed-quiz](20261229_breed-quiz.proposed.md) | proposed | Later | Small to medium |
+| 11 | [breed-alerts](20261229_breed-alerts.proposed.md) | proposed | Later | Medium |
+| 12 | [flock-map](20261229_flock-map.proposed.md) | proposed | Skip | Medium |
+| 13 | [coop-tour](20261229_coop-tour.proposed.md) | proposed | Skip | Large |
 
 ## Writing a new spec
 
