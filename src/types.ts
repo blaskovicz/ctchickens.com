@@ -81,6 +81,7 @@ export interface Review {
     peerKey?: string;
     peerParticipantNames?: Record<string, string>;
     senderFarmSlug?: string | null;
+    classifiedId?: string | null; // the ad that started it
     // notification tracking
     lastNotifiedAt?: Record<string, any>; // { [uid]: Timestamp }
   }

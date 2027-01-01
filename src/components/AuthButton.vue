@@ -80,6 +80,11 @@ const GROUP_URL = "https://www.facebook.com/groups/1465813350383274";
             <i class="bi bi-patch-check-fill"></i> Memberships
           </router-link>
         </li>
+        <li v-if="userData?.isAdmin">
+          <router-link to="/admin/activity" class="dropdown-item d-flex align-items-center gap-2 text-primary">
+            <i class="bi bi-activity"></i> Activity
+          </router-link>
+        </li>
 
         <!-- My Farms Section -->
         <li v-if="myFarms.length > 0">

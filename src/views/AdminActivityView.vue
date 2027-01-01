@@ -1,0 +1,196 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useStore } from 'vuex';
+import { BAlert, BBadge, BButton, BCard, BFormCheckbox, BFormInput, BFormSelect, BSpinner } from 'bootstrap-vue-next';
+import AdminDenied from '../components/AdminDenied.vue';
+import { isValidRange, loadActivity } from '../activity';
+import type { Activity, ActivityItem, ActivityKind, ConversationCount } from '../activity';
+import { formatDay } from '../membership-format';
+import { addDays, todayInConnecticut } from '../shared-membership';
+
+const ANALYTICS_URL = 'https://console.firebase.google.com/project/ct-chickens/analytics';
+
+const KINDS: Record<ActivityKind, { filter: string; label: string; icon: string }> = {
+  'ad-approved': { filter: 'Ads approved', label: 'Ad approved', icon: 'bi-tag' },
+  'ad-rejected': { filter: 'Ads rejected', label: 'Ad rejected', icon: 'bi-x-lg' },
+  'ad-renewed': { filter: 'Ads renewed', label: 'Ad renewed', icon: 'bi-arrow-repeat' },
+  'farm-published': { filter: 'Farms published', label: 'Farm published', icon: 'bi-shop' },
+  'farm-updated': { filter: 'Farms updated', label: 'Farm updated', icon: 'bi-pencil' },
+  payment: { filter: 'Payments', label: 'Membership payment', icon: 'bi-credit-card' },
+};
+const showOptions = [
+  { value: '', text: 'All activity' },
+  ...Object.entries(KINDS).map(([value, { filter }]) => ({ value, text: filter })),
+  { value: 'messages', text: 'Messages' },
+];
+
+const store = useStore();
+const isAdmin = computed<boolean>(() => store.getters.isAdmin);
+
+const to = ref(todayInConnecticut());
+const from = ref(addDays(to.value, -30));
+const show = ref('');
+const search = ref('');
+const photoOnly = ref(false);
+const onePerPerson = ref(false);
+const expandedDays = ref(new Set<string>());
+
+const activity = ref<Activity | null>(null);
+const isLoading = ref(false);
+const loadError = ref('');
+const rangeOk = computed(() => isValidRange(from.value, to.value));
+
+let latestRequest = 0;
+const fetchData = async () => {
+  const request = ++latestRequest;
+  activity.value = null;
+  loadError.value = '';
+  isLoading.value = isAdmin.value && rangeOk.value;
+  if (!isLoading.value) return;
+  try {
+    const loaded = await loadActivity(from.value, to.value);
+    if (request === latestRequest) activity.value = loaded;
+  } catch (e: any) {
+    if (request === latestRequest) loadError.value = `Couldn't load activity: ${e.message}`;
+  } finally {
+    if (request === latestRequest) isLoading.value = false;
+  }
+};
+watch([isAdmin, from, to], fetchData, { immediate: true });
+
+interface MessageDay { id: string; day: string; at: number; total: number; byFarms: number; conversations: ConversationCount[] }
+type Row = { type: 'item'; item: ActivityItem; at: number; day: string } | { type: 'messages'; messages: MessageDay; at: number; day: string };
+
+const matches = (...texts: string[]) => {
+  const wanted = search.value.trim().toLowerCase();
+  return !wanted || texts.some(t => t.toLowerCase().includes(wanted));
+};
+
+const shownItems = computed(() => {
+  const seen = new Set<string>();
+  return [...(activity.value?.items ?? [])]
+    .sort((a, b) => b.at - a.at)
+    .filter(i => (!show.value || i.kind === show.value) && (!photoOnly.value || i.hasPhoto) && matches(i.person, i.subject))
+    .filter((i) => {
+      if (!onePerPerson.value) return true;
+      if (!i.personId || seen.has(i.personId)) return false;
+      seen.add(i.personId);
+      return true;
+    });
+});
+
+const messageDays = computed(() => {
+  // A day's messages have no photo and don't belong to one person.
+  if ((show.value && show.value !== 'messages') || photoOnly.value || onePerPerson.value) return [];
+  const days = new Map<string, MessageDay>();
+  for (const c of activity.value?.conversations ?? []) {
+    if (!matches(c.from, c.to)) continue;
+    const day = days.get(c.day) ?? { id: `messages-${c.day}`, day: c.day, at: 0, total: 0, byFarms: 0, conversations: [] };
+    days.set(c.day, day);
+    day.at = Math.max(day.at, c.at);
+    day.total += c.count;
+    if (c.sentByFarm) day.byFarms += c.count;
+    day.conversations.push(c);
+  }
+  return [...days.values()];
+});
+
+const rows = computed<Row[]>(() => [
+  ...shownItems.value.map(item => ({ type: 'item' as const, item, at: item.at, day: item.day })),
+  ...messageDays.value.map(messages => ({ type: 'messages' as const, messages, at: messages.at, day: messages.day })),
+].sort((a, b) => b.at - a.at));
+
+const countLabel = computed(() => {
+  const n = rows.value.length;
+  return onePerPerson.value ? `${n} ${n === 1 ? 'person' : 'people'}` : `${n} ${n === 1 ? 'result' : 'results'}`;
+});
+
+const toggle = (day: string) => {
+  if (!expandedDays.value.delete(day)) expandedDays.value.add(day);
+};
+</script>
+
+<template>
+  <div class="container py-4">
+    <AdminDenied v-if="!isAdmin" />
+
+    <div v-else>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h2 class="fw-bold text-primary mb-0">Activity</h2>
+        <div class="d-flex gap-2">
+          <BButton :href="ANALYTICS_URL" target="_blank" rel="noopener" variant="outline-primary" size="sm">
+            <i class="bi bi-bar-chart"></i> See site visits
+          </BButton>
+          <BButton @click="fetchData" variant="outline-primary" size="sm" :disabled="isLoading">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
+          </BButton>
+        </div>
+      </div>
+
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="a-show">Show</label>
+          <BFormSelect id="a-show" v-model="show" size="sm" :options="showOptions" />
+        </div>
+        <div class="col-6 col-md-3 order-md-last">
+          <label class="form-label small mb-1" for="a-search">Person or farm</label>
+          <BFormInput id="a-search" v-model="search" type="search" size="sm" placeholder="Search" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="a-from">From</label>
+          <BFormInput id="a-from" v-model="from" type="date" size="sm" />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="a-to">To</label>
+          <BFormInput id="a-to" v-model="to" type="date" size="sm" />
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+        <BFormCheckbox id="a-photo" v-model="photoOnly">Has a photo</BFormCheckbox>
+        <BFormCheckbox id="a-one" v-model="onePerPerson">One row per person</BFormCheckbox>
+        <span v-if="activity" class="small text-muted ms-auto" aria-live="polite" data-test="count">{{ countLabel }}</span>
+      </div>
+
+      <BAlert :model-value="!!loadError" variant="danger">{{ loadError }}</BAlert>
+      <BAlert :model-value="!rangeOk" variant="warning">Choose a start date, and an end date that isn't before it.</BAlert>
+      <div v-if="isLoading" class="text-center py-5"><BSpinner variant="primary" /></div>
+
+      <BCard v-if="activity" no-body class="border-0 shadow-sm">
+        <div v-if="rows.length === 0" class="text-center text-muted py-4">No activity matches these filters.</div>
+        <template v-for="row in rows" :key="row.type === 'item' ? row.item.id : row.messages.id">
+          <div v-if="row.type === 'item'" class="border-bottom p-3 d-flex gap-3" data-test="item">
+            <i class="bi text-primary" :class="KINDS[row.item.kind].icon" aria-hidden="true"></i>
+            <div class="flex-grow-1 text-break">
+              <span class="fw-semibold">{{ row.item.person }}</span>
+              <BBadge v-if="row.item.hasPhoto" variant="success" class="ms-2">Photo</BBadge>
+              <div class="small text-muted">
+                {{ KINDS[row.item.kind].label }}:
+                <router-link v-if="row.item.link" :to="row.item.link">{{ row.item.subject }}</router-link>
+                <template v-else>{{ row.item.subject }}</template>
+              </div>
+            </div>
+            <span class="small text-muted text-nowrap">{{ formatDay(row.day) }}</span>
+          </div>
+
+          <div v-else class="border-bottom p-3 d-flex gap-3" data-test="messages">
+            <i class="bi bi-chat-dots text-primary" aria-hidden="true"></i>
+            <div class="flex-grow-1 text-break">
+              <span class="fw-semibold">{{ row.messages.total }} {{ row.messages.total === 1 ? 'message' : 'messages' }}</span>
+              <div class="small text-muted">Farms sent {{ row.messages.byFarms }}, users sent {{ row.messages.total - row.messages.byFarms }}</div>
+              <BButton size="sm" variant="link" class="p-0 text-decoration-none" :aria-expanded="expandedDays.has(row.day)" @click="toggle(row.day)">
+                {{ expandedDays.has(row.day) ? 'Hide details' : 'Show details' }}
+              </BButton>
+              <ul v-if="expandedDays.has(row.day)" class="list-unstyled small mb-0 mt-2 ps-3 border-start">
+                <li v-for="(c, i) in row.messages.conversations" :key="i">
+                  {{ c.from }} <i class="bi bi-arrow-right" role="img" aria-label="to"></i> {{ c.to }}<template v-if="c.aboutAd">, about an ad</template>: {{ c.count }}
+                </li>
+              </ul>
+            </div>
+            <span class="small text-muted text-nowrap">{{ formatDay(row.day) }}</span>
+          </div>
+        </template>
+      </BCard>
+    </div>
+  </div>
+</template>

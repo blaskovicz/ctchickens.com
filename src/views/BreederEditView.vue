@@ -87,7 +87,7 @@ const newDraftHistoryDocId = (farmSlug: string) =>
 async function recordDraftProfileHistory(
   farmSlug: string,
   snapshot: Record<string, unknown>,
-  draftMeta: { status: 'published' | 'discarded'; discard_reason?: string | null }
+  draftMeta: { status: 'published' | 'discarded'; discard_reason?: string | null; first_publish?: boolean }
 ) {
   const id = newDraftHistoryDocId(farmSlug);
   const archivedAt = serverTimestamp();
@@ -99,6 +99,7 @@ async function recordDraftProfileHistory(
   };
   const reason = draftMeta.discard_reason?.trim();
   if (reason) meta.discard_reason = reason;
+  if (draftMeta.first_publish) meta.first_publish = true;
   await setDoc(doc(db, DRAFT_PROFILE_HISTORY, id), {
     slug: farmSlug,
     draft_meta: meta,
@@ -550,6 +551,7 @@ const handleSave = async (): Promise<boolean> => {
       // An existing listing's owner and membership change elsewhere (claims, the Memberships
       // page), so send only the account fields changed here. The merge keeps the rest, and a
       // tab left open can't undo a claim, a verification or a founder number.
+      const isNewFarm = !liveData.value;
       const { status, updatedAt } = livePayload.account;
       const foundingMember = livePayload.account.foundingMember || null;
       const founderChanged = foundingMember !== (liveData.value?.account?.foundingMember || null);
@@ -580,7 +582,7 @@ const handleSave = async (): Promise<boolean> => {
       // it only fires once both writes have committed. Best-effort — a failure
       // here doesn't roll back the publish.
       try {
-        await recordDraftProfileHistory(slug, draftSnapshotForHistory ?? livePayload, { status: 'published' });
+        await recordDraftProfileHistory(slug, draftSnapshotForHistory ?? livePayload, { status: 'published', first_publish: isNewFarm });
       } catch (histErr: any) {
         console.error(histErr);
         create?.({
