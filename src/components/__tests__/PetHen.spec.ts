@@ -107,6 +107,7 @@ describe('PetHen', () => {
       expect(wrapper.find('.bowl').exists()).toBe(action !== 'Pet');
     }
     expect(wrapper.find('h2').text()).toBe('Dolly');
+    expect(wrapper.text()).toContain('1 year old');
     expect(wrapper.text()).toContain(breed);
     expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
     expect(wrapper.findAll('.hen-cup .hen-egg')).toHaveLength(0);

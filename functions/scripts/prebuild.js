@@ -23,6 +23,17 @@ copyFileWithBanner(
 );
 
 copyFileWithBanner(
+  path.join(__dirname, '../../src/shared-hen.ts'),
+  path.join(__dirname, '../src/shared-hen.ts')
+);
+
+// shared-hen.ts imports this one.
+copyFileWithBanner(
+  path.join(__dirname, '../../src/henBreeds.ts'),
+  path.join(__dirname, '../src/henBreeds.ts')
+);
+
+copyFileWithBanner(
   path.join(__dirname, '../../scripts/lib/featured-card.cjs'),
   path.join(__dirname, '../src/featuredCard.cjs')
 );
