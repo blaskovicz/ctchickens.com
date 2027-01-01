@@ -152,7 +152,7 @@ export default createStore({
     toggleInquiryModal({ commit }: ActionContext<State, State>, payload: { show: boolean; breeder?: Breeder }) {
       commit('TOGGLE_INQUIRY_MODAL', payload);
     },
-    async initAuth({ commit, dispatch, getters, state }: ActionContext<State, State>) {
+    async initAuth({ commit, dispatch, state }: ActionContext<State, State>) {
       console.log("[auth] initializing...");
 
       // Check sessionStorage for Firebase's pending redirect flag BEFORE calling
@@ -272,12 +272,6 @@ export default createStore({
       });
 
       await directoryFetch;
-
-      if (getters.isLoggedIn && getters.myBreeders.length > 0 && router.currentRoute.value.path === '/') {
-        const farm = getters.myBreeders[0];
-        const path = farm.status === 'draft' ? `/get-listed/${farm.id}` : `/directory/${farm.id}`;
-        router.push(path);
-      }
 
       commit('SET_AUTH_READY', true);
     },
