@@ -38,7 +38,7 @@ Export the VAPID key from env (`VITE_FCM_VAPID_KEY`).
 
 ### 2. Service worker (`public/firebase-messaging-sw.js`)
 Receives FCM messages when the tab is in the background or closed.
-Shows a system notification with the sender name and a click URL to `/#/inbox/{threadId}` (an old-style link, which the site turns into `/inbox/{threadId}`).
+Shows a system notification with the sender name and a click URL to `/inbox/{threadId}`.
 
 ```js
 importScripts('https://www.gstatic.com/firebasejs/10.x.x/firebase-app-compat.js');
@@ -115,7 +115,7 @@ export const onInquiryMessageCreated = onDocumentCreated(
 
     const senderName = message.senderName || 'Someone';
     const preview = (message.text as string || '').substring(0, 80);
-    const link = `https://ctchickens.com/#/inbox/${threadId}`;
+    const link = siteLink(`/inbox/${threadId}`);
 
     for (const uid of recipients) {
       const userSnap = await db.collection('users').doc(uid).get();

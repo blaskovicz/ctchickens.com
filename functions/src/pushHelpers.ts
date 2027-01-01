@@ -1,4 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { siteLink } from './siteLinks';
 
 // Minimal FCM multicast types — mirrors firebase-admin/messaging without importing it,
 // so the function is testable without needing a real Firebase Admin app initialisation.
@@ -73,7 +74,7 @@ export async function notifyMessageParticipants(
   if (recipients.length === 0) return;
 
   const preview = text.substring(0, 80);
-  const link = `https://ctchickens.com/#/inbox/${threadId}`;
+  const link = siteLink(`/inbox/${threadId}`);
 
   // Each recipient is handled independently — one recipient's Firestore read or
   // FCM send failing must never block or delay any other recipient.

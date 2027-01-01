@@ -5,8 +5,8 @@
  */
 import type { Firestore, Timestamp } from 'firebase-admin/firestore';
 import { fetchImageSize, type ImageSize } from './imageSize';
+import { SITE_URL } from './siteLinks';
 
-const SITE_URL = 'https://ctchickens.com';
 const STAGING_HOSTS = ['ct-chickens-staging.web.app', 'ct-chickens-staging.firebaseapp.com'];
 const HOSTS = ['ctchickens.com', 'ct-chickens.web.app', 'ct-chickens.firebaseapp.com', ...STAGING_HOSTS];
 const IMAGE_HOSTS = ['firebasestorage.googleapis.com', 'lh3.googleusercontent.com'];

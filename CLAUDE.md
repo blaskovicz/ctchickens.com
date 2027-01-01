@@ -130,7 +130,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 (anything else)        → NotFoundView
 ```
 
-**Old links:** addresses used to look like `/#/directory/<slug>`, and emails, push messages and chats still contain them. `src/composables/useOldLink.ts` translates them, both before the router starts and in `router.beforeEach`. Verification emails keep using `/#/` on purpose: the browser never sends what follows a `#`, so the email address and token stay out of server logs.
+**Old links:** addresses used to look like `/#/directory/<slug>`, and emails, push messages and chats already sent still contain them. Build new ones with `siteLink` in `functions/src/siteLinks.ts` (`{{siteLink "/inbox"}}` in email templates). `src/composables/useOldLink.ts` translates them, both before the router starts and in `router.beforeEach`. Verification emails use `/verify-email#uid=...` on purpose: the browser never sends what follows a `#`, so the email address and token stay out of server logs.
 
 **Titles:** every route has a `meta.title`. Pages that show one item use `usePageTitle` to show its name.
 

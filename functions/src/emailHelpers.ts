@@ -3,6 +3,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as Handlebars from 'handlebars';
 import type { ReminderMessage } from './membershipReminders';
+import { siteLink } from './siteLinks';
+
+// Lets templates write {{siteLink "/inbox"}}.
+Handlebars.registerHelper('siteLink', siteLink);
 
 const layoutSource = fs.readFileSync(path.join(__dirname, '../templates/_layout.html'), 'utf-8');
 const layoutTemplate = Handlebars.compile(layoutSource);
@@ -154,8 +158,8 @@ export async function sendLocalEmailSetNotification(
 export function formatDisplayName(fullName: string): string {
   if (!fullName) return 'User';
   const parts = fullName.trim().split(' ');
-  if (parts.length === 1) return parts[0];
-  const first = parts[0];
+  const first = parts[0] ?? '';
+  if (parts.length === 1) return first;
   const lastPart = parts[parts.length - 1];
   const lastInitial = lastPart ? lastPart.substring(0, 1).toUpperCase() : '';
   return `${first} ${lastInitial}.`;

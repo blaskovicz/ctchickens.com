@@ -9,6 +9,7 @@ import {
   todayInConnecticut,
 } from './shared-membership';
 import type { Membership, MembershipReminder } from './shared-membership';
+import { siteLink } from './siteLinks';
 import { postAnnouncementToSupportThread } from './announcementHelpers';
 
 // A last reminder one week before the grace period runs out.
@@ -68,7 +69,7 @@ export function reminderMessage(params: {
       ...(stage === 'late' ? [`Please renew by ${lastDay} to keep your Verified badge.`] : []),
       'Sign in and open your farm page to pay by Venmo, PayPal or Zelle. If you already paid, thank you! We\'ll update your membership within 1–2 business days.',
     ],
-    farmUrl: `https://ctchickens.com/#/directory/${slug}`,
+    farmUrl: siteLink(`/directory/${slug}`),
   };
 }
 

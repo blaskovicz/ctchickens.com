@@ -115,7 +115,7 @@ describe('notifyMessageParticipants', () => {
     expect(mockSendMulticast).toHaveBeenCalledWith({
       tokens: ['token-abc', 'token-def'],
       notification: { title: 'Alice', body: 'Hello there' },
-      webpush: { fcmOptions: { link: `https://ctchickens.com/#/inbox/${THREAD_ID}` } },
+      webpush: { fcmOptions: { link: `https://ctchickens.com/inbox/${THREAD_ID}` } },
     });
   });
 
@@ -385,14 +385,14 @@ describe('sendPushAndPruneStaleTokens', () => {
     const db = createMockDb(null, { [UID]: { fcmTokens: ['token-a', 'token-b'] } });
 
     const result = await sendPushAndPruneStaleTokens(
-      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/#/inbox', mockSendMulticast
+      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/inbox', mockSendMulticast
     );
 
     expect(result).toEqual({ tokenCount: 2 });
     expect(mockSendMulticast).toHaveBeenCalledWith({
       tokens: ['token-a', 'token-b'],
       notification: { title: 'Test', body: 'Body' },
-      webpush: { fcmOptions: { link: 'https://ctchickens.com/#/inbox' } },
+      webpush: { fcmOptions: { link: 'https://ctchickens.com/inbox' } },
     });
   });
 
@@ -400,7 +400,7 @@ describe('sendPushAndPruneStaleTokens', () => {
     const db = createMockDb(null, { [UID]: { fcmTokens: [] } });
 
     const result = await sendPushAndPruneStaleTokens(
-      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/#/inbox', mockSendMulticast
+      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/inbox', mockSendMulticast
     );
 
     expect(result).toEqual({ tokenCount: 0 });
@@ -414,7 +414,7 @@ describe('sendPushAndPruneStaleTokens', () => {
     const db = createMockDb(null, { [UID]: { fcmTokens: ['dead-token'] } });
 
     await sendPushAndPruneStaleTokens(
-      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/#/inbox', mockSendMulticast
+      db as any, UID, { title: 'Test', body: 'Body' }, 'https://ctchickens.com/inbox', mockSendMulticast
     );
 
     expect(mockDbUpdate).toHaveBeenCalledOnce();
