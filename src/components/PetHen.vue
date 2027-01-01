@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import HenPicture from './HenPicture.vue';
+import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
+import { breedOf, nextBreed, randomBreed, withArticle } from '../henBreeds';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
@@ -17,6 +18,11 @@ const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: one stroll per vi
 const route = useRoute();
 const { hen, shooed, cardOpen, refresh, openCard, adopt, care, setShooed } = usePetHen();
 const onHenPage = computed(() => isHenPage(route.name));
+
+// Whoever wanders in, until someone keeps her.
+const visitor = ref(randomBreed());
+const breedId = computed(() => hen.value?.breed ?? visitor.value);
+const breed = computed(() => breedOf(breedId.value));
 
 // --- The stroll along the bottom of the page ---
 const strolling = ref(false);
@@ -108,16 +114,17 @@ watch([() => route.name, () => route.path], () => {
 const card = ref<HTMLElement | null>(null);
 const nameInput = ref('');
 const news = ref('');
-const reaction = ref<'idle' | 'peck' | 'flap'>('idle');
+const act = ref<HenAct>('idle');
+const actCount = ref(0); // redraws her, so doing the same thing twice starts over
 const now = ref(Date.now());
 let returnFocusTo: HTMLElement | null = null;
-let reactionTimer: ReturnType<typeof setTimeout> | undefined;
+let actTimer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
 
-const CARE: Record<Need, { label: string; action: string; icon: string; thanks: string }> = {
-  food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', thanks: 'Gone in four seconds.' },
-  water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', thanks: 'She drank some and spilled the rest.' },
-  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', thanks: 'She closed her eyes. High praise.' },
+const CARE: Record<Need, { label: string; action: string; icon: string; act: HenAct; thanks: string }> = {
+  food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', act: 'eat', thanks: 'Gone in four seconds.' },
+  water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', act: 'drink', thanks: 'She drank some and spilled the rest.' },
+  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.' },
 };
 
 const carton = computed(() => currentCarton(hen.value?.eggs ?? []));
@@ -129,18 +136,35 @@ const cartonLabel = computed(() => {
 });
 const percent = (need: Need) => (hen.value ? Math.round(needLevel(hen.value, need, now.value) * 100) : 0);
 
-const react = (to: 'peck' | 'flap') => {
-  reaction.value = to;
-  clearTimeout(reactionTimer);
-  reactionTimer = setTimeout(() => { reaction.value = 'idle'; }, 1400);
+// While her card is open she does something every few seconds, then stands around in between.
+const OWN_IDEAS: HenAct[] = ['look', 'scratch', 'peck', 'ruffle', 'flap'];
+const ACT_LASTS = 1_800;
+const MEAL_LASTS = 3_000; // matches the animations in HenPicture
+let lastIdea: HenAct = 'idle';
+
+const doSomething = (what: HenAct, next: () => void = standAround) => {
+  clearTimeout(actTimer);
+  act.value = what;
+  actCount.value++;
+  actTimer = setTimeout(next, what === 'eat' || what === 'drink' ? MEAL_LASTS : ACT_LASTS);
+};
+const ownIdea = () => {
+  const ideas = OWN_IDEAS.filter(idea => idea !== lastIdea);
+  lastIdea = ideas[Math.floor(Math.random() * ideas.length)]!;
+  doSomething(lastIdea);
+};
+const standAround = () => {
+  clearTimeout(actTimer);
+  act.value = 'idle';
+  if (cardOpen.value && !prefersStillness()) actTimer = setTimeout(ownIdea, 1_500 + Math.random() * 2_500);
 };
 
 const keepHer = () => {
-  adopt(nameInput.value);
-  trackEvent('hen_adopted');
+  adopt(nameInput.value, visitor.value);
+  trackEvent('hen_adopted', { breed: visitor.value });
   news.value = '';
   now.value = Date.now();
-  react('flap');
+  doSomething('flap');
   // The button that had focus is gone now.
   nextTick(() => card.value?.focus());
 };
@@ -152,10 +176,10 @@ const lookAfter = (need: Need) => {
     news.value = egg === 'gold' ? 'She laid a GOLD egg! She seems surprised too.' : `She laid a ${egg} egg!`;
     trackEvent('hen_egg', { color: egg, total: eggCount.value });
     cluck();
-    react('flap');
+    doSomething(CARE[need].act, () => doSomething('flap'));
   } else {
     news.value = CARE[need].thanks;
-    react(need === 'love' ? 'flap' : 'peck');
+    doSomething(CARE[need].act);
   }
 };
 
@@ -168,7 +192,9 @@ const shoo = () => {
 
 const letHerWander = () => {
   setShooed(false);
-  news.value = 'Off she goes. Watch the bottom of the page.';
+  // She may have had this visit's walk already.
+  try { sessionStorage.removeItem(STROLLED_KEY); } catch { /* nothing saved to clear */ }
+  news.value = "She'll be by soon after you close this.";
 };
 
 watch(cardOpen, async (open) => {
@@ -177,11 +203,13 @@ watch(cardOpen, async (open) => {
     endStroll();
     news.value = '';
     now.value = Date.now();
+    standAround();
     clock = setInterval(() => { now.value = Date.now(); }, 60_000);
     returnFocusTo = document.activeElement as HTMLElement | null;
     await nextTick();
     card.value?.focus();
   } else {
+    clearTimeout(actTimer);
     returnFocusTo?.focus?.({ preventScroll: true });
     returnFocusTo = null;
     waitToStroll(APPEARS_AFTER);
@@ -199,7 +227,7 @@ onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   endStroll();
   clearTimeout(appearTimer);
-  clearTimeout(reactionTimer);
+  clearTimeout(actTimer);
   clearInterval(clock);
 });
 </script>
@@ -217,7 +245,7 @@ onUnmounted(() => {
       >
         <span v-if="startled" class="hen-bubble">BAWK!</span>
         <div :class="{ 'hen-mirrored': leftward }">
-          <HenPicture :doing="startled ? 'flap' : pecking ? 'peck' : 'walk'" />
+          <HenPicture :breed="breedId" :doing="startled ? 'flap' : pecking ? 'peck' : 'walk'" />
         </div>
       </div>
     </div>
@@ -235,11 +263,15 @@ onUnmounted(() => {
         <button type="button" class="btn-close hen-close" aria-label="Close" @click="cardOpen = false"></button>
 
         <div class="hen-yard">
-          <div class="hen-portrait"><HenPicture :doing="reaction" /></div>
+          <div class="hen-portrait" @click="ownIdea"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
         </div>
 
         <form v-if="!hen" class="p-3" @submit.prevent="keepHer">
-          <h2 class="h5 fw-bold mb-1">A hen has wandered in</h2>
+          <h2 class="h5 fw-bold mb-1">{{ withArticle(breed.name) }} has wandered in</h2>
+          <p class="small mb-2">
+            {{ breed.about }}
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="visitor = nextBreed(visitor)">Try another breed</button>
+          </p>
           <p class="small text-muted mb-3">
             Look after her and she'll lay you an egg a day. She never gets sick and she doesn't hold grudges. Much.
           </p>
@@ -256,7 +288,7 @@ onUnmounted(() => {
 
         <div v-else class="p-3">
           <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
-          <p class="small text-muted mb-2">Your title: {{ titleFor(eggCount) }}</p>
+          <p class="small text-muted mb-2">{{ breed.name }} · Your title: {{ titleFor(eggCount) }}</p>
           <p class="hen-news small mb-3" aria-live="polite">{{ news || moodOf(hen, now) }}</p>
 
           <div class="hen-needs mb-3">
@@ -357,7 +389,7 @@ onUnmounted(() => {
   padding-top: 26px;
   background: linear-gradient(#dbeafe 0 80%, #86b05a 80%);
 }
-.hen-portrait { width: 104px; margin-bottom: 6px; }
+.hen-portrait { cursor: pointer; width: 104px; margin-bottom: 6px; }
 
 .hen-news { min-height: 1.5em; font-weight: 600; }
 .hen-needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -391,6 +423,9 @@ onUnmounted(() => {
   animation: lay 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .hen-egg-brown { background: #d9a273; }
+.hen-egg-tan { background: #ecc9a3; }
+.hen-egg-white { background: #fbfaf6; }
+.hen-egg-cream { background: #f3e6cb; }
 .hen-egg-blue { background: #a9d3e6; }
 .hen-egg-green { background: #b5cf9f; }
 .hen-egg-gold { background: linear-gradient(135deg, #fff3b0, #f5b301 60%); }

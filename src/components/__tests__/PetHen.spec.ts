@@ -95,10 +95,19 @@ describe('PetHen', () => {
     await wrapper.find('.hen-walker').trigger('click');
     expect(wrapper.text()).toContain('BAWK!');
     await wait(1_000);
+    const arrived = wrapper.find('h2').text();
+    await button('Try another breed').trigger('click');
+    expect(wrapper.find('h2').text()).not.toBe(arrived);
+    const breed = wrapper.find('h2').text().replace(/^An? (.*) has wandered in$/, '$1');
     await wrapper.find('#hen-name').setValue('Dolly');
     await wrapper.find('form').trigger('submit');
-    for (const action of ['Feed', 'Water', 'Pet']) await button(action).trigger('click');
+    for (const [action, doing] of [['Feed', 'eat'], ['Water', 'drink'], ['Pet', 'ruffle']] as const) {
+      await button(action).trigger('click');
+      expect(wrapper.find('.hen').classes()).toContain(`hen-${doing}`);
+      expect(wrapper.find('.bowl').exists()).toBe(action !== 'Pet');
+    }
     expect(wrapper.find('h2').text()).toBe('Dolly');
+    expect(wrapper.text()).toContain(`${breed} · Your title: Egg Finder`);
     expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
     expect(wrapper.findAll('.hen-egg')).toHaveLength(1);
 
@@ -120,5 +129,35 @@ describe('PetHen', () => {
     await visit('/');
     await wait(60_000);
     expect(walking()).toBe(false);
+  });
+
+  it('keeps herself busy while her card is open', async () => {
+    await visit('/');
+    const { usePetHen } = await import('../../composables/usePetHen');
+    usePetHen().openCard();
+    await flushPromises();
+    const doing = () => wrapper.find('.hen').classes().find(c => c.startsWith('hen-'));
+    const seen = new Set<string | undefined>();
+    for (let i = 0; i < 300; i++) { await wait(500); seen.add(doing()); }
+    expect([...seen].sort()).toEqual(['hen-flap', 'hen-idle', 'hen-look', 'hen-peck', 'hen-ruffle', 'hen-scratch']);
+
+    await wait(5_000);
+    while (doing() !== 'hen-idle') await wait(100);
+    await wrapper.find('.hen-portrait').trigger('click');
+    expect(doing()).not.toBe('hen-idle');
+  });
+
+  it('walks again when asked to, even if she already has this visit', async () => {
+    const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: [], lastEggDay: null };
+    localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed: true }));
+    sessionStorage.setItem('pet-hen-strolled', '1');
+    await visit('/');
+    const { usePetHen } = await import('../../composables/usePetHen');
+    usePetHen().openCard();
+    await flushPromises();
+    await button('Let her wander').trigger('click');
+    await wrapper.find('.hen-close').trigger('click');
+    await wait(20_500);
+    expect(walking()).toBe(true);
   });
 });

@@ -1,12 +1,13 @@
 import { ref } from 'vue';
+import { breedOf, DEFAULT_BREED, isBreed, type BreedId, type EggColor } from '../henBreeds';
 
 // The pet hen lives in this browser only. Nothing about her is sent to Firebase.
 
 export type Need = 'food' | 'water' | 'love';
-export type EggColor = 'brown' | 'blue' | 'green' | 'gold';
 
 export interface Hen {
   name: string;
+  breed: BreedId;
   caredAt: Record<Need, number>; // when each need was last topped up, in ms
   eggs: EggColor[];
   lastEggDay: string | null;
@@ -30,18 +31,19 @@ export const needLevel = (hen: Hen, need: Need, now = Date.now()) =>
   Math.min(1, Math.max(0, 1 - (now - hen.caredAt[need]) / RUNS_OUT_AFTER));
 
 // She arrives a little hungry, so the first visit has something to do.
-export const newHen = (name: string, now = Date.now()): Hen => {
+export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => {
   const arrived = now - RUNS_OUT_AFTER * 0.65;
   return {
     name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
+    breed,
     caredAt: { food: arrived, water: arrived, love: arrived },
     eggs: [],
     lastEggDay: null,
   };
 };
 
-const pickEgg = (roll: number): EggColor =>
-  roll < 0.04 ? 'gold' : roll < 0.22 ? 'green' : roll < 0.4 ? 'blue' : 'brown';
+// Her breed decides the color, except for the odd gold one.
+const GOLD_CHANCE = 0.04;
 
 // Tops up one need. Once all three are looked after she lays, at most once a day.
 export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.random()) => {
@@ -50,7 +52,7 @@ export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.rand
   if (cared.lastEggDay === today || NEEDS.some(n => needLevel(cared, n, now) < CONTENT)) {
     return { hen: cared, egg: null };
   }
-  const egg = pickEgg(roll);
+  const egg = roll < GOLD_CHANCE ? 'gold' : breedOf(cared.breed).egg;
   return { hen: { ...cared, eggs: [...cared.eggs, egg], lastEggDay: today }, egg };
 };
 
@@ -83,7 +85,7 @@ export const currentCarton = (eggs: EggColor[]): EggColor[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
 
 const STORAGE_KEY = 'pet-hen';
-const COLORS: EggColor[] = ['brown', 'blue', 'green', 'gold'];
+const COLORS: EggColor[] = ['brown', 'tan', 'white', 'cream', 'blue', 'green', 'gold'];
 
 export const parseSaved = (json: string | null): { hen: Hen | null; shooed: boolean } => {
   try {
@@ -92,7 +94,9 @@ export const parseSaved = (json: string | null): { hen: Hen | null; shooed: bool
     const valid = typeof hen?.name === 'string'
       && NEEDS.every(n => Number.isFinite(hen.caredAt?.[n]))
       && Array.isArray(hen.eggs) && hen.eggs.every((e: EggColor) => COLORS.includes(e));
-    return { hen: valid ? hen : null, shooed: saved?.shooed === true };
+    // Hens kept before there were breeds were all drawn as Rhode Island Reds.
+    const breed = isBreed(hen?.breed) ? hen.breed : DEFAULT_BREED;
+    return { hen: valid ? { ...hen, breed } : null, shooed: saved?.shooed === true };
   } catch {
     return { hen: null, shooed: false };
   }
@@ -130,8 +134,8 @@ export function usePetHen() {
       refresh();
       cardOpen.value = true;
     },
-    adopt(name: string) {
-      hen.value = newHen(name);
+    adopt(name: string, breed: BreedId) {
+      hen.value = newHen(name, breed);
       shooed.value = false;
       save();
     },

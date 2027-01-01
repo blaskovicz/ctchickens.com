@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, parseSaved, titleFor,
-  type EggColor, type Hen,
+  type Hen,
 } from '../usePetHen';
+import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
 
 const HOUR = 60 * 60 * 1000;
 const NOON = new Date(2027, 0, 4, 12).getTime();
@@ -20,23 +21,23 @@ describe('usePetHen', () => {
   });
 
   it('names her Henrietta if you leave it blank', () => {
-    expect(newHen('  ').name).toBe('Henrietta');
-    expect(newHen(' Dolly ').name).toBe('Dolly');
-    expect(newHen('x'.repeat(50)).name).toHaveLength(20);
+    expect(newHen('  ', 'silkie').name).toBe('Henrietta');
+    expect(newHen(' Dolly ', 'silkie').name).toBe('Dolly');
+    expect(newHen('x'.repeat(50), 'silkie').name).toHaveLength(20);
   });
 
   it('lays on the first visit, once all three needs are met', () => {
-    expect(cared(newHen('Dolly', NOON), NOON).eggs).toEqual([null, null, 'brown']);
+    expect(cared(newHen('Dolly', 'barred-rock', NOON), NOON).eggs).toEqual([null, null, 'brown']);
   });
 
   it('lays at most one egg a day', () => {
-    const first = cared(newHen('Dolly', NOON), NOON).hen;
+    const first = cared(newHen('Dolly', 'barred-rock', NOON), NOON).hen;
     expect(cared(first, NOON + 2 * HOUR).eggs).toEqual([null, null, null]);
     expect(cared(first, NOON + 24 * HOUR).eggs).toEqual([null, null, 'brown']);
   });
 
   it('gets grumpy but keeps her eggs when left alone for a year', () => {
-    const { hen } = cared(newHen('Dolly', NOON), NOON);
+    const { hen } = cared(newHen('Dolly', 'barred-rock', NOON), NOON);
     const later = NOON + 365 * 24 * HOUR;
     expect(moodOf(hen, NOON)).toBe('Dolly is very pleased with herself.');
     expect(needLevel(hen, 'food', later)).toBe(0);
@@ -44,9 +45,22 @@ describe('usePetHen', () => {
     expect(cared(hen, later).hen.eggs).toHaveLength(2);
   });
 
-  it('lays the odd colored egg, and rarely a gold one', () => {
-    const egg = (roll: number) => cared(newHen('Dolly', NOON), NOON, roll).eggs[2];
-    expect([0, 0.1, 0.3, 0.5].map(egg)).toEqual(['gold', 'green', 'blue', 'brown']);
+  it('lays the egg her breed lays, and rarely a gold one', () => {
+    const egg = (breed: BreedId, roll: number) => cared(newHen('Dolly', breed, NOON), NOON, roll).eggs[2];
+    expect(BREED_IDS.map(id => egg(id, 0.5))).toEqual(BREED_IDS.map(id => breedOf(id).egg));
+    expect(egg('ameraucana', 0.5)).toBe('blue');
+    expect(egg('ameraucana', 0)).toBe('gold');
+  });
+
+  it('can turn out to be any breed', () => {
+    expect(BREED_IDS.map((_, i) => randomBreed((i + 0.5) / BREED_IDS.length))).toEqual(BREED_IDS);
+    expect([withArticle('Silkie'), withArticle('Olive Egger')]).toEqual(['A Silkie', 'An Olive Egger']);
+  });
+
+  it('keeps a hen saved before breeds, as a Rhode Island Red', () => {
+    const { breed, ...old } = newHen('Dolly', 'silkie', NOON);
+    expect(breed).toBe('silkie');
+    expect(parseSaved(JSON.stringify({ hen: old })).hen).toEqual({ ...old, breed: 'rhode-island-red' });
   });
 
   it('shows a full carton until the next egg starts a new one', () => {
@@ -61,7 +75,7 @@ describe('usePetHen', () => {
   });
 
   it('starts over if what was saved is damaged', () => {
-    const hen = newHen('Dolly', NOON);
+    const hen = newHen('Dolly', 'barred-rock', NOON);
     expect(parseSaved(JSON.stringify({ hen, shooed: true }))).toEqual({ hen, shooed: true });
     for (const bad of [null, '', 'null', '{', '{"hen":{"name":"Dolly"}}', JSON.stringify({ hen: { ...hen, eggs: ['purple'] } })]) {
       expect(parseSaved(bad)).toEqual({ hen: null, shooed: false });
