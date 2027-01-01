@@ -10,6 +10,9 @@ import { isRepeatRecipient, postAnnouncementToSupportThread } from './announceme
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import { sendMembershipReminders } from './membershipReminders';
 import { sendPaymentThankYou } from './paymentThankYou';
+import { hideHenOnBoard, tendFlockFor } from './henFlock';
+import { mainHen } from './shared-flock';
+import { breedOf } from './henBreeds';
 import { buildSharePage, CATEGORY_LABELS } from './sharePreview';
 import { siteLink } from './siteLinks';
 import type { MembershipRequest } from './shared-membership';
@@ -35,6 +38,7 @@ import {
   sendVerificationEmail,
   sendLocalEmailSetNotification,
   sendAdminDraftReviewEmail,
+  sendAdminBoardHenEmail,
   sendClaimApprovedEmail,
   sendClassifiedSubmittedAdminEmail,
   sendClassifiedSubmittedUserEmail,
@@ -485,6 +489,41 @@ export const getMemberships = onCall(
   async (request) => {
     if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
     return getMembershipSummaries(db, request.data?.slugs, request.auth.uid);
+  }
+);
+
+// Callable: everything a member does with their saved hen. The browser says what they did, and this
+// decides what happens and answers with the whole flock. See src/shared-flock.ts for the rules.
+export const tendFlock = onCall(
+  { secrets: [resendApiKey], enforceAppCheck: ENFORCE_APP_CHECK, maxInstances: 10 },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
+    const answer = await tendFlockFor(db, request.auth.uid, request.data);
+    // Names are public from here on, so an admin should see a new one. Only the first time she joins.
+    if (answer.events.some(event => event.type === 'joined' && event.first)) {
+      const hen = answer.flock && mainHen(answer.flock);
+      try {
+        if (hen) {
+          await sendAdminBoardHenEmail(
+            'admin@ctchickens.com', { henName: hen[1].name, breed: breedOf(hen[1].breed).name }, new Resend(resendApiKey.value())
+          );
+        }
+      } catch (err) {
+        console.error('[tendFlock] Failed to email the admin about a new hen on the board', err);
+      }
+    }
+    return answer;
+  }
+);
+
+// Admin callable: take a hen off the leaderboard and keep her off.
+export const hideHen = onCall(
+  { enforceAppCheck: ENFORCE_APP_CHECK, maxInstances: 2 },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
+    const callerDoc = await db.collection('users').doc(request.auth.uid).get();
+    if (callerDoc.data()?.isAdmin !== true) throw new HttpsError('permission-denied', 'Admin access required.');
+    return hideHenOnBoard(db, request.data);
   }
 );
 

@@ -1,6 +1,7 @@
 src/shared-config.ts
 src/shared-membership.ts
 src/shared-hen.ts
+src/shared-flock.ts
 src/henBreeds.ts
 src/featuredCard.cjs
 src/fonts/
