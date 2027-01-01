@@ -364,8 +364,29 @@ describe('a saved hen', () => {
       await confirm('Put her on');
       expect(server.saved!.board.on).toBe(true);
       await press('Back to Reba');
-      expect(wrapper.find('.hen-standing').text()).toBe('On the January leaderboard with 1 egg');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('On the January leaderboard with 1 egg');
+      // It can't draw itself in here, so go by what the card asks of it.
+      const tip = () => wrapper.findComponent({ name: 'BTooltip' });
+      const shown = () => tip().props('modelValue');
+      expect(shown()).toBe(false);
       await wrapper.find('.hen-standing').trigger('click');
+      expect(shown()).toBe(true);
+      await wait(5_000);
+      expect(shown()).toBe(false);
+      const over = (type: string, pointerType: string) =>
+        wrapper.find('.hen-standing').element.dispatchEvent(Object.assign(new Event(type), { pointerType }));
+      over('pointerenter', 'mouse');
+      await flushPromises();
+      expect(shown()).toBe(true);
+      over('pointerleave', 'mouse');
+      await flushPromises();
+      expect(shown()).toBe(false);
+      // A finger lifting right after a tap mustn't close it.
+      await wrapper.find('.hen-standing').trigger('click');
+      over('pointerleave', 'touch');
+      await flushPromises();
+      expect(shown()).toBe(true);
+      await flip();
       await press('Take Reba off the board');
       await confirm('Cancel');
       expect(server.saved!.board.on).toBe(true);
@@ -373,7 +394,7 @@ describe('a saved hen', () => {
       await confirm('Take her off');
       expect(server.saved!.board.on).toBe(false);
       await press('Back to Reba');
-      expect(wrapper.find('.hen-standing').text()).toBe('Not on the January leaderboard');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not on the January leaderboard');
       expect(wrapper.text()).not.toContain("Want Reba on");
     });
 
@@ -445,7 +466,7 @@ describe('a saved hen', () => {
       server.logIn(laid({ board: { on: true, id: 'x', owner: 'Zoe Q.', hidden: true, announced: true } }));
       await flushPromises();
       await openCard();
-      expect(wrapper.find('.hen-standing').text()).toBe('Not shown on the January leaderboard');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not shown on the January leaderboard');
       await flip();
       expect(wrapper.text()).toContain("Reba isn't being shown");
     });
