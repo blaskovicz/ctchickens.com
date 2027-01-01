@@ -45,7 +45,7 @@ In suggested order. The recommendation is advice; the status is what has been de
 | 3 | [photo-contest](20261229_photo-contest.proposed.md) | proposed | Build after a trial in the Facebook group | Medium |
 | 4 | [hen-or-roo](20261229_hen-or-roo.proposed.md) | proposed | Build after the contest, reusing its code | Small after the contest |
 | 5 | [egg-log](20261229_egg-log.proposed.md) | proposed | Build a browser-only version | Small |
-| 6 | [hen-flock](20270101_hen-flock.proposed.md) | proposed | Build if the pet hen brings people back | Medium |
+| 6 | [hen-flock](20270101_hen-flock.proposed.md) | proposed | Build a small version and release it quietly | Medium |
 | 7 | [town-chicken-rules](20261229_town-chicken-rules.proposed.md) | proposed | Try 20-30 towns | Small code, large research |
 | 8 | [chick-calendar](20261229_chick-calendar.proposed.md) | proposed | Ask farms in January, then decide | Small to medium |
 | 9 | [breed-quiz](20261229_breed-quiz.proposed.md) | proposed | Later | Small to medium |
