@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mount, flushPromises } from '@vue/test-utils';
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { createStore } from 'vuex';
 import { createRouter, createWebHistory } from 'vue-router';
 import InboxView from '../InboxView.vue';
@@ -10,10 +10,17 @@ import InboxView from '../InboxView.vue';
 // by the collection()/doc() stubs below) instead of reproducing real query
 // semantics, and fires synchronously with whatever test data is in scope.
 // ---------------------------------------------------------------------------
+// Every test shares one router, so a page left mounted would react to the next test.
+enableAutoUnmount(afterEach);
+
 const mockUpdateDoc = vi.fn().mockResolvedValue(undefined);
+
+const mockBatchUpdate = vi.fn();
 
 let threadDocs: any[] = [];
 let messageDocs: any[] = [];
+let deliverMessages: (() => void) | null = null;
+let holdMessages = false;
 
 vi.mock('../../firebase', () => ({
   db: {},
@@ -46,7 +53,8 @@ vi.mock('../../firestoreReads', async (original) => ({
       successCb({ docs: threadDocs.map(d => ({ id: d.id, data: () => d })) });
     } else {
       // Any thread's messages subcollection.
-      successCb({ docs: messageDocs.map(d => ({ id: d.id, data: () => d })) });
+      deliverMessages = () => successCb({ docs: messageDocs.map(d => ({ id: d.id, data: () => d })) });
+      if (!holdMessages) deliverMessages();
     }
     return vi.fn(); // unsubscribe
   }),
@@ -61,7 +69,7 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: (ref: any, data: any) => mockUpdateDoc(ref, data),
   serverTimestamp: vi.fn(() => ({ _type: 'serverTimestamp' })),
   runTransaction: vi.fn(),
-  writeBatch: vi.fn(() => ({ update: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) })),
+  writeBatch: vi.fn(() => ({ update: mockBatchUpdate, commit: vi.fn().mockResolvedValue(undefined) })),
 }));
 
 const router = createRouter({
@@ -233,5 +241,85 @@ describe('InboxView — date dividers in the message pane', () => {
     const wrapper = await mountInbox(createMockStore(), 'support_user-1');
 
     expect(wrapper.findAll('.date-divider')).toHaveLength(1);
+  });
+});
+
+describe('InboxView — Sent/Read status', () => {
+  const list = (wrapper: any) => wrapper.find('.thread-item').findAll('[data-testid="read-status"]').map((s: any) => s.text());
+  const bubbles = (wrapper: any) => wrapper.findAll('.message-bubble [data-testid="read-status"]').map((s: any) => s.text());
+
+  const at = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
+  const status = (lastSenderUid: string, lastMessageRead: boolean) =>
+    ({ lastSenderUid, lastMessageRead, lastMessageAt: at(1000), updatedAt: at(1000) });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    messageDocs = [];
+    holdMessages = false;
+  });
+
+  it.each([[false, 'Sent'], [true, 'J Read']])('shows the status of our latest message in the chat list (read: %s)', async (read, label) => {
+    threadDocs = [{ ...supportThread, ...status('admin-1', read) }];
+    expect(list(await mountInbox(createMockStore(), ''))).toEqual([label]);
+  });
+
+  it('shows no status in the list when the other person wrote last, or for chats without one saved', async () => {
+    threadDocs = [{ ...supportThread, ...status('user-1', true) }];
+    expect(list(await mountInbox(createMockStore(), ''))).toEqual([]);
+
+    threadDocs = [supportThread];
+    expect(list(await mountInbox(createMockStore(), ''))).toEqual([]);
+  });
+
+  it('works for a member too, not just admins', async () => {
+    threadDocs = [{ ...supportThread, type: 'peer', userUid: 'admin-1', participants: ['admin-1', 'user-1'], ...status('admin-1', true) }];
+    expect(list(await mountInbox(createMockStore({ isAdmin: false }), ''))).toEqual(['D Read']);
+  });
+
+  it('shows no status while the saved one is about an earlier message', async () => {
+    threadDocs = [{ ...supportThread, ...status('admin-1', true), updatedAt: at(2000) }];
+    expect(list(await mountInbox(createMockStore(), ''))).toEqual([]);
+
+    // Our own message, before the server has set its date.
+    threadDocs = [{ ...supportThread, ...status('admin-1', true), updatedAt: null }];
+    expect(list(await mountInbox(createMockStore(), ''))).toEqual([]);
+  });
+
+  it('credits Site Support, not the farm, when a farm is unclaimed', async () => {
+    threadDocs = [{ ...supportThread, ...status('admin-1', true), type: 'inquiry', userUid: 'admin-1', participants: ['admin-1', 'admin'], breederSlug: 'maple', breederName: 'Maple Farm' }];
+    expect(list(await mountInbox(createMockStore({ isAdmin: false }), ''))).toEqual(['S Read']);
+  });
+
+  it('keeps the unread count until the messages have loaded', async () => {
+    threadDocs = [supportThread];
+    holdMessages = true;
+    await mountInbox(createMockStore(), 'support_user-1');
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+
+    deliverMessages!();
+    await flushPromises();
+    expect(mockUpdateDoc).toHaveBeenCalledWith({ path: 'inquiry_threads/support_user-1' }, { 'unreadCount.admin-1': 0 });
+  });
+
+  it('labels each message from our side, including other admins, but not the member\'s', async () => {
+    threadDocs = [supportThread];
+    messageDocs = [
+      { id: 'm1', senderUid: 'user-1', text: 'Hi', createdAt: null, read: true },
+      { id: 'm2', senderUid: 'admin-1', text: 'Hello', createdAt: null, read: true },
+      { id: 'm3', senderUid: 'admin-2', text: 'Me too', createdAt: null, read: false },
+    ];
+    expect(bubbles(await mountInbox(createMockStore(), 'support_user-1'))).toEqual(['Read', 'Sent']);
+  });
+
+  it('marks only the member\'s messages read when an admin opens a support chat', async () => {
+    threadDocs = [supportThread];
+    messageDocs = [
+      { id: 'm1', senderUid: 'user-1', text: 'Hi', createdAt: null, read: false },
+      { id: 'm2', senderUid: 'admin-2', text: 'Hello', createdAt: null, read: false },
+    ];
+    await mountInbox(createMockStore(), 'support_user-1');
+
+    const marked = new Set(mockBatchUpdate.mock.calls.map(([ref]) => ref.path));
+    expect([...marked]).toEqual(['inquiry_threads/support_user-1/messages/m1']);
   });
 });

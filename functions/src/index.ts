@@ -5,6 +5,7 @@ import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { notifyMessageParticipants, sendPushAndPruneStaleTokens, checkTestPushRateLimit } from './pushHelpers';
 import { maybeReopenSupportThread } from './threadHelpers';
+import { syncThreadReadStatus } from './threadReadStatus';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import { sendMembershipReminders } from './membershipReminders';
@@ -15,7 +16,7 @@ import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
@@ -1700,6 +1701,19 @@ export const onInquiryMessageCreated = onDocumentCreated(
       // and re-process the message creation event.
       console.error('[onInquiryMessageCreated] push notification error:', err);
     }
+  }
+);
+
+// Keeps the Sent/Read status in the chat list current, whoever or whatever sent the message.
+export const onInquiryMessageWritten = onDocumentWritten(
+  // Safe to repeat, and a missed run would leave the wrong status in the list.
+  { document: 'inquiry_threads/{threadId}/messages/{messageId}', retry: true },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    // Flagging and moderation also write to messages; they don't change who read them.
+    if (before && after && before.read === after.read) return;
+    await syncThreadReadStatus(db, event.params.threadId);
   }
 );
 

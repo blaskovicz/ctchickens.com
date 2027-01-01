@@ -77,6 +77,10 @@ export interface Review {
     lastMessage: string;
     updatedAt: any; // ServerTimestamp
     unreadCount: Record<string, number>; // { [uid]: count }
+    // Copied from the latest message by onInquiryMessageWritten, for the chat list.
+    lastSenderUid?: string;
+    lastMessageRead?: boolean;
+    lastMessageAt?: any; // that message's createdAt
     // peer thread fields
     peerKey?: string;
     peerParticipantNames?: Record<string, string>;

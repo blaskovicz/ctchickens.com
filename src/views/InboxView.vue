@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { listen } from '../firestoreReads';
 import LoadFailed from '../components/LoadFailed.vue';
+import ReadStatus from '../components/ReadStatus.vue';
 import { 
   BContainer, BRow, BCol, BListGroup, BListGroupItem, 
   BFormTextarea, BButton, BSpinner, BBadge, useToast, BAlert
@@ -217,8 +218,31 @@ const handleRefresh = () => {
 
 const handleContactSupport = () => contactSupport();
 
+// A chat has two sides: whoever started it, and everyone who answers it. Several admins can
+// answer one support chat, so another admin's message counts as sent by our side.
+const isFromMySide = (thread: InquiryThread, senderUid: string) =>
+  (senderUid === thread.userUid) === (user.value?.uid === thread.userUid);
+
+// Whether to show Sent/Read in the chat list. Right after a message is sent, the saved status
+// is still about the one before it, so nothing shows until the two dates match.
+const hasListStatus = (thread: InquiryThread) =>
+  !!thread.lastSenderUid && isFromMySide(thread, thread.lastSenderUid) &&
+  !!thread.lastMessageAt && thread.lastMessageAt.toMillis() === thread.updatedAt?.toMillis();
+
+// Admins answer for farms nobody has claimed, so don't tell the buyer the farm read it.
+const getReaderName = (thread: InquiryThread) =>
+  thread.userUid === user.value?.uid && thread.participants.includes('admin')
+    ? 'Site Support'
+    : getThreadDisplayName(thread);
+
+// The chat that `messages` belongs to, once they have loaded.
+let loadedThreadId: string | null = null;
+
 const markAsRead = async (threadId: string) => {
-  if (!user.value) return;
+  // Needs both the thread and its messages. Whichever loads last calls this again.
+  const thread = activeThread.value;
+  if (!user.value || thread?.id !== threadId || loadedThreadId !== threadId) return;
+  const unreadMessages = messages.value.filter(m => !isFromMySide(thread, m.senderUid) && !m.read);
   const threadRef = doc(db, 'inquiry_threads', threadId);
 
   // 1. Reset thread-level counter
@@ -227,7 +251,6 @@ const markAsRead = async (threadId: string) => {
   });
 
   // 2. Mark individual messages as read (batch)
-  const unreadMessages = messages.value.filter(m => m.senderUid !== user.value?.uid && !m.read);
   if (unreadMessages.length > 0) {
     const batch = writeBatch(db);
     unreadMessages.forEach(m => {
@@ -238,9 +261,15 @@ const markAsRead = async (threadId: string) => {
   }
 };
 
+// On a direct link, messages can arrive before the thread list does.
+watch(() => activeThread.value?.id, (id) => {
+  if (id) markAsRead(id).catch(() => {});
+});
+
 watch(activeThreadId, (newId) => {
   if (messagesUnsubscribe) messagesUnsubscribe();
   messages.value = [];
+  loadedThreadId = null;
   messagesFailed.value = false;
 
   if (!newId || newId === 'support_new') {
@@ -256,6 +285,7 @@ watch(activeThreadId, (newId) => {
 
   messagesUnsubscribe = listen(q, (snapshot) => {
     messages.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as InquiryMessage));
+    loadedThreadId = newId;
     isLoadingMessages.value = false;
     messagesFailed.value = false;
     scrollToBottom();
@@ -546,6 +576,12 @@ onUnmounted(() => {
                 <p class="mb-0 small text-muted text-truncate me-2">
                   {{ stripMarkdown(thread.lastMessage) }}
                 </p>
+                <ReadStatus
+                  v-if="hasListStatus(thread)"
+                  :read="!!thread.lastMessageRead"
+                  :reader-name="getReaderName(thread)"
+                  class="small text-muted"
+                />
                 <BBadge v-if="(thread.unreadCount?.[user?.uid!] || 0) > 0" pill variant="primary" size="sm">
                   {{ thread.unreadCount?.[user?.uid!] }}
                 </BBadge>
@@ -659,13 +695,10 @@ onUnmounted(() => {
                     </div>
                     <div v-else v-html="renderMessage(msg.text)"></div>
 
-                    <div class="d-flex justify-content-between align-items-center mt-2 opacity-50" style="font-size: 0.65rem;">
+                    <div class="d-flex justify-content-between align-items-center mt-2 opacity-75" style="font-size: 0.7rem;">
                       <div class="d-flex align-items-center gap-1">
                         <span>{{ msg.createdAt?.toDate()?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</span>
-                        <span v-if="msg.senderUid === user?.uid" class="ms-1" :title="msg.read ? 'Read' : 'Sent'">
-                          <i v-if="msg.read" class="bi bi-check-circle-fill text-white"></i>
-                          <i v-else class="bi bi-circle text-white"></i>
-                        </span>
+                        <ReadStatus v-if="activeThread && isFromMySide(activeThread, msg.senderUid)" :read="msg.read" class="ms-1" />
                       </div>
                       <button
                         v-if="msg.senderUid !== user?.uid && !msg.flaggedByUid"
