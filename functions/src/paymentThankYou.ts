@@ -4,6 +4,18 @@ import type { Membership, MembershipLogEntry, ThankYouChannel } from './shared-m
 import { farmNameOf, farmUrlOf, firstNameOf, memberChatText, sendToMember } from './memberMessages';
 import type { MemberMessage, SendMemberEmail } from './memberMessages';
 
+// Well under the function's own 60 seconds. If that ran out first, a saved payment would look
+// like it failed, and the admin might record it again.
+const EMAIL_TIMEOUT_MS = 20_000;
+
+function withTimeout(work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Email timed out')), EMAIL_TIMEOUT_MS);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 const longDate = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -64,7 +76,8 @@ export async function sendPaymentThankYou(
       renewal: payments[0]!.id !== entryId,
     });
     const { emailed, chatted } = await sendToMember(
-      db, { ownerUid, owner, adminUid, message, chatText: memberChatText(message), label }, sendEmail
+      db, { ownerUid, owner, adminUid, message, chatText: memberChatText(message), label },
+      (to, m) => withTimeout(sendEmail(to, m))
     );
     if (emailed) sent.push('email');
     if (chatted) sent.push('chat');

@@ -50,20 +50,23 @@ describe.skipIf(!emulatorAvailable)('updateMembership', () => {
     expect(account).toMatchObject({ isVerified: true, memberSince: Number(today.slice(0, 4)), status: 'published' });
   }, 30000);
 
-  it('thanks the owner in their support chat, once', async () => {
+  it('thanks the owner by email and support chat, once, even when sent twice together', async () => {
     const owner = await createTestUser('owner@example.com', 'Owner');
     await seedTestBreeder('pond-place', { account: { ownerUid: owner.uid, isVerified: false } });
     await createTestUser('admin@example.com', 'Admin', true);
     await signInWithEmailAndPassword(auth, 'admin@example.com', 'password123');
     const update = httpsCallable(functions, 'updateMembership');
-    // The email can't be checked here: there is no real email key in tests.
-    expect((await update({ ...payment, thankYou: true })).data).toMatchObject({ applied: true, thankYou: expect.arrayContaining(['chat']) });
-    expect((await update({ ...payment, thankYou: true })).data).toEqual({ applied: false });
+    // In the emulator, emails are written to a file instead of being sent.
+    const results = await Promise.all([1, 2].map(() => update({ ...payment, thankYou: true })));
+    expect(results.map(r => r.data)).toEqual(expect.arrayContaining([
+      { applied: true, thankYou: ['email', 'chat'] }, { applied: false },
+    ]));
 
     const messages = await getDocs(collection(db, 'inquiry_threads', `support_${owner.uid}`, 'messages'));
     expect(messages.docs.map(d => d.data().text)).toEqual([expect.stringContaining('We have received and recorded your $49 payment')]);
     const membership = (await getDoc(doc(db, 'memberships', 'pond-place'))).data()!;
-    expect(membership.log[0].thankYou).toContain('chat');
+    expect(membership.log).toHaveLength(1);
+    expect(membership.log[0].thankYou).toEqual(['email', 'chat']);
   }, 30000);
 
   it('refuses anyone who is not an admin', async () => {

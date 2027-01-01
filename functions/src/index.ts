@@ -467,9 +467,11 @@ export const updateMembership = onCall(
     const { applied } = await updateMembershipRecord(db, data, adminUid);
     // Only when newly saved, so a double click or a retry can't thank them twice.
     if (!applied || data.action !== 'payment' || data.thankYou !== true) return { applied };
-    const resend = new Resend(resendApiKey.value());
     const thankYou = await sendPaymentThankYou(
-      db, { slug: data.slug, entryId: data.entryId, adminUid }, (to, message) => sendMembershipEmail(to, message, resend)
+      db,
+      { slug: data.slug, entryId: data.entryId, adminUid },
+      // Created in here so a bad key counts as a failed email, not a failed payment.
+      async (to, message) => sendMembershipEmail(to, message, new Resend(resendApiKey.value()))
     );
     return { applied, thankYou };
   }

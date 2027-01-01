@@ -221,6 +221,34 @@ describe('sending', () => {
       expect(data['memberships/pond'].paidThrough).toBe(DUE);
     });
 
+    it('goes on to the chat when the email service never answers', async () => {
+      await record();
+      vi.useFakeTimers();
+      try {
+        email.mockReturnValue(new Promise(() => {}));
+        const result = thank();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await result).toEqual(['chat']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('treats the first payment as new, not a renewal', async () => {
+      Object.assign(data['memberships/pond'], { paidThrough: null, log: [] });
+      await record();
+      await thank();
+      expect(email).toHaveBeenCalledWith('ruth@example.com', expect.objectContaining({ subject: 'Your Pond membership is active' }));
+    });
+
+    it('sends nothing for a payment that was already undone', async () => {
+      await record();
+      await updateMembershipRecord(db, { slug: 'pond', entryId: 'p2', action: 'undo' }, 'zach', on('2026-12-31'));
+      expect(await thank()).toEqual([]);
+      expect(email).not.toHaveBeenCalled();
+      expect(postChat).not.toHaveBeenCalled();
+    });
+
     it('sends nothing for a farm without an owner', async () => {
       delete data['directory_members/pond'].account.ownerUid;
       await record();
