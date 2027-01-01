@@ -32,9 +32,9 @@ const GRUMPY = 0.2;
 export const needLevel = (hen: Hen, need: Need, now = Date.now()) =>
   Math.min(1, Math.max(0, 1 - (now - hen.caredAt[need]) / RUNS_OUT_AFTER));
 
-// How long she's had enough for. All well under the time it takes to stop being content, so a wait
-// never costs anyone an egg.
-const ENOUGH_FOR: Record<Need, number> = { food: 6 * HOUR, water: 3 * HOUR, love: HOUR };
+// How long she's had enough for. Well under the time it takes to stop being content, so a wait never
+// costs anyone an egg. She can always be petted.
+const ENOUGH_FOR: Record<Need, number> = { food: 6 * HOUR, water: 3 * HOUR, love: 0 };
 
 // Milliseconds until she'll take more, or 0 if she will now.
 export const readyIn = (hen: Hen, need: Need, now = Date.now()) => {

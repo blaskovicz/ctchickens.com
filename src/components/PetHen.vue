@@ -121,10 +121,10 @@ let returnFocusTo: HTMLElement | null = null;
 let actTimer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
 
-const CARE: Record<Need, { label: string; action: string; icon: string; act: HenAct; thanks: string; enough: string }> = {
+const CARE: Record<Need, { label: string; action: string; icon: string; act: HenAct; thanks: string; enough?: string }> = {
   food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', act: 'eat', thanks: 'Gone in four seconds.', enough: "She's stuffed. Her crop is the size of a tennis ball." },
   water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', act: 'drink', thanks: 'She drank some and spilled the rest.', enough: "She's had plenty. She's just standing in it now." },
-  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.', enough: 'That was enough petting. She has things to do.' },
+  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.' },
 };
 
 const carton = computed(() => (hen.value ? currentCarton(inCarton(hen.value)) : []));
@@ -170,13 +170,41 @@ const keepHer = () => {
   nextTick(() => card.value?.focus());
 };
 
+// She can be petted over and over. Keep at it without a break and she makes a scene, then wants more.
+const PET_REMARKS = [
+  CARE.love.thanks, 'She leans into it.', 'She makes a tiny purring noise. Chickens do that.',
+  'A little to the left.', 'She fluffs up to twice her size.', 'She pretends not to like it.',
+  'You found the good spot behind the comb.',
+];
+const PETS_IN_A_ROW = 8;
+const A_BREAK = 4_000;
+let pets = 0;
+let lastPet = 0;
+const hearts = ref(0);
+
+const reactToPetting = () => {
+  pets = Date.now() - lastPet < A_BREAK ? pets + 1 : 1;
+  lastPet = Date.now();
+  if (pets >= PETS_IN_A_ROW) {
+    pets = 0;
+    news.value = 'BAWK! Too much! ...okay, keep going.';
+    cluck();
+    doSomething('flap');
+    return;
+  }
+  hearts.value++;
+  const remarks = PET_REMARKS.filter(remark => remark !== news.value);
+  news.value = remarks[Math.floor(Math.random() * remarks.length)]!;
+  doSomething('ruffle');
+};
+
 const wait = (need: Need) => (hen.value ? readyIn(hen.value, need, now.value) : 0);
 
 const lookAfter = (need: Need) => {
   refresh();
   now.value = Date.now();
   if (wait(need) > 0) {
-    news.value = CARE[need].enough;
+    news.value = CARE[need].enough ?? '';
     doSomething('look');
     return;
   }
@@ -186,6 +214,8 @@ const lookAfter = (need: Need) => {
     trackEvent('hen_egg', { color: egg, total: hen.value?.eggs.length });
     cluck();
     doSomething(CARE[need].act, () => doSomething('flap'));
+  } else if (need === 'love') {
+    reactToPetting();
   } else {
     news.value = CARE[need].thanks;
     doSomething(CARE[need].act);
@@ -248,6 +278,7 @@ watch(cardOpen, async (open) => {
     endStroll();
     news.value = '';
     now.value = Date.now();
+    hearts.value = 0;
     standAround();
     clock = setInterval(() => { now.value = Date.now(); }, 60_000);
     returnFocusTo = document.activeElement as HTMLElement | null;
@@ -308,7 +339,8 @@ onUnmounted(() => {
         <button type="button" class="btn-close hen-close" aria-label="Close" @click="cardOpen = false"></button>
 
         <div class="hen-yard">
-          <div class="hen-portrait" @click="ownIdea"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
+          <i v-if="hearts" :key="hearts" class="hen-heart bi bi-heart-fill" aria-hidden="true"></i>
+          <div class="hen-portrait" @click="hen ? lookAfter('love') : ownIdea()"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
           <button
             v-if="grass.length" :key="grass.length" type="button" class="hen-laid"
             :aria-label="`Collect the ${grass[0]} egg`" @click="pickUp"
@@ -491,6 +523,18 @@ onUnmounted(() => {
   background: none;
   -webkit-tap-highlight-color: transparent;
 }
+.hen-heart {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  color: #e11d48;
+  pointer-events: none;
+  animation: float 1.1s ease-out both;
+}
+@keyframes float {
+  from { transform: translate(-50%, 0) scale(0.5); opacity: 1; }
+  to { transform: translate(-50%, -32px) scale(1.5); opacity: 0; }
+}
 .hen-held { width: 100%; height: 100%; border-radius: 50%; }
 /* Bigger than the egg, to be easy to tap. */
 .hen-laid { position: absolute; left: 38px; bottom: 0; width: 48px; height: 48px; animation: nudge 1.6s ease-in-out 1s infinite; }
@@ -517,6 +561,7 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .hen-egg, .hen-laid { animation: none; }
+  .hen-heart { display: none; }
   .hen-card-enter-active, .hen-card-leave-active, .hen-meter span { transition: none; }
 }
 </style>

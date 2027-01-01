@@ -46,7 +46,7 @@ describe('usePetHen', () => {
   it('only takes so much at once', () => {
     const { hen } = cared(newHen('Dolly', 'silkie', NOON), NOON);
     const waits = (at: number) => (['food', 'water', 'love'] as const).map(n => shortWait(readyIn(hen, n, at)));
-    expect(waits(NOON)).toEqual(['6h', '3h', '1h']);
+    expect(waits(NOON)).toEqual(['6h', '3h', '0m']);
     expect(waits(NOON + 2.25 * HOUR)).toEqual(['4h', '45m', '0m']);
     expect(careFor(hen, 'food', NOON + 5 * HOUR).hen).toBe(hen);
     expect(careFor(hen, 'food', NOON + 6 * HOUR).hen.caredAt.food).toBe(NOON + 6 * HOUR);
