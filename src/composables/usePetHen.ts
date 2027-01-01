@@ -23,12 +23,30 @@ const BROWSING_PAGES = ['home', 'directory', 'breeder-profile', 'classifieds', '
 export const isHenPage = (routeName: unknown) => BROWSING_PAGES.includes(String(routeName));
 
 // A full need runs out in a day and a half. Nothing bad happens at zero: she only gets grumpy.
-const RUNS_OUT_AFTER = 36 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const RUNS_OUT_AFTER = 36 * HOUR;
 const CONTENT = 0.6;
 const GRUMPY = 0.2;
 
 export const needLevel = (hen: Hen, need: Need, now = Date.now()) =>
   Math.min(1, Math.max(0, 1 - (now - hen.caredAt[need]) / RUNS_OUT_AFTER));
+
+// How long she's had enough for. All well under the time it takes to stop being content, so a wait
+// never costs anyone an egg.
+const ENOUGH_FOR: Record<Need, number> = { food: 6 * HOUR, water: 3 * HOUR, love: HOUR };
+
+// Milliseconds until she'll take more, or 0 if she will now.
+export const readyIn = (hen: Hen, need: Need, now = Date.now()) => {
+  const since = now - hen.caredAt[need];
+  // Below zero means the device's clock was set back. Don't make them wait for it to catch up.
+  return since < 0 ? 0 : Math.max(0, ENOUGH_FOR[need] - since);
+};
+
+// "6h", or "45m" in the last hour.
+export const shortWait = (ms: number) => {
+  const minutes = Math.ceil(ms / 60_000);
+  return minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`;
+};
 
 // She arrives a little hungry, so the first visit has something to do.
 export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => {
@@ -47,6 +65,7 @@ const GOLD_CHANCE = 0.04;
 
 // Tops up one need. Once all three are looked after she lays, at most once a day.
 export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.random()) => {
+  if (readyIn(hen, need, now) > 0) return { hen, egg: null };
   const cared: Hen = { ...hen, caredAt: { ...hen.caredAt, [need]: now } };
   const today = new Date(now).toDateString();
   if (cared.lastEggDay === today || NEEDS.some(n => needLevel(cared, n, now) < CONTENT)) {

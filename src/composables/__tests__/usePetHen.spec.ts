@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, parseSaved, titleFor,
+  careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, parseSaved, readyIn, shortWait, titleFor,
   type Hen,
 } from '../usePetHen';
 import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
@@ -34,6 +34,23 @@ describe('usePetHen', () => {
     const first = cared(newHen('Dolly', 'barred-rock', NOON), NOON).hen;
     expect(cared(first, NOON + 2 * HOUR).eggs).toEqual([null, null, null]);
     expect(cared(first, NOON + 24 * HOUR).eggs).toEqual([null, null, 'brown']);
+  });
+
+  it('only takes so much at once', () => {
+    const { hen } = cared(newHen('Dolly', 'silkie', NOON), NOON);
+    const waits = (at: number) => (['food', 'water', 'love'] as const).map(n => shortWait(readyIn(hen, n, at)));
+    expect(waits(NOON)).toEqual(['6h', '3h', '1h']);
+    expect(waits(NOON + 2.25 * HOUR)).toEqual(['4h', '45m', '0m']);
+    expect(careFor(hen, 'food', NOON + 5 * HOUR).hen).toBe(hen);
+    expect(careFor(hen, 'food', NOON + 6 * HOUR).hen.caredAt.food).toBe(NOON + 6 * HOUR);
+    // The clock was set back.
+    expect(readyIn(hen, 'food', NOON - HOUR)).toBe(0);
+  });
+
+  it('can still lay the next morning after a late night visit', () => {
+    const lateNight = new Date(2027, 0, 4, 23, 30).getTime();
+    const { hen } = cared(newHen('Dolly', 'silkie', lateNight), lateNight);
+    expect(careFor(hen, 'love', lateNight + HOUR, 0.5).egg).toBe('cream');
   });
 
   it('gets grumpy but keeps her eggs when left alone for a year', () => {

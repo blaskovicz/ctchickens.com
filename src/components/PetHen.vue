@@ -7,7 +7,7 @@ import { breedOf, nextBreed, randomBreed, withArticle } from '../henBreeds';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
-  currentCarton, isHenPage, moodOf, needLevel, titleFor, usePetHen,
+  currentCarton, isHenPage, moodOf, needLevel, readyIn, shortWait, titleFor, usePetHen,
   type Need,
 } from '../composables/usePetHen';
 
@@ -121,10 +121,10 @@ let returnFocusTo: HTMLElement | null = null;
 let actTimer: ReturnType<typeof setTimeout> | undefined;
 let clock: ReturnType<typeof setInterval> | undefined;
 
-const CARE: Record<Need, { label: string; action: string; icon: string; act: HenAct; thanks: string }> = {
-  food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', act: 'eat', thanks: 'Gone in four seconds.' },
-  water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', act: 'drink', thanks: 'She drank some and spilled the rest.' },
-  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.' },
+const CARE: Record<Need, { label: string; action: string; icon: string; act: HenAct; thanks: string; enough: string }> = {
+  food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', act: 'eat', thanks: 'Gone in four seconds.', enough: "She's stuffed. Her crop is the size of a tennis ball." },
+  water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', act: 'drink', thanks: 'She drank some and spilled the rest.', enough: "She's had plenty. She's just standing in it now." },
+  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.', enough: 'That was enough petting. She has things to do.' },
 };
 
 const carton = computed(() => currentCarton(hen.value?.eggs ?? []));
@@ -169,9 +169,17 @@ const keepHer = () => {
   nextTick(() => card.value?.focus());
 };
 
+const wait = (need: Need) => (hen.value ? readyIn(hen.value, need, now.value) : 0);
+
 const lookAfter = (need: Need) => {
-  const egg = care(need);
+  refresh();
   now.value = Date.now();
+  if (wait(need) > 0) {
+    news.value = CARE[need].enough;
+    doSomething('look');
+    return;
+  }
+  const egg = care(need);
   if (egg) {
     news.value = egg === 'gold' ? 'She laid a GOLD egg! She seems surprised too.' : `She laid a ${egg} egg!`;
     trackEvent('hen_egg', { color: egg, total: eggCount.value });
@@ -305,8 +313,15 @@ onUnmounted(() => {
               >
                 <span :class="`hen-meter-${need}`" :style="{ width: `${percent(need)}%` }"></span>
               </div>
-              <button type="button" class="btn btn-sm btn-outline-primary w-100" @click="lookAfter(need)">
-                <i class="bi me-1" :class="CARE[need].icon" aria-hidden="true"></i>{{ CARE[need].action }}
+              <!-- Still tappable while she's had enough, so she can say so. -->
+              <button
+                type="button"
+                class="btn btn-sm w-100"
+                :class="wait(need) ? 'btn-light text-muted' : 'btn-outline-primary'"
+                :aria-label="wait(need) ? `${CARE[need].action}, ready in ${shortWait(wait(need))}` : undefined"
+                @click="lookAfter(need)"
+              >
+                <i class="bi me-1" :class="CARE[need].icon" aria-hidden="true"></i>{{ wait(need) ? shortWait(wait(need)) : CARE[need].action }}
               </button>
             </div>
           </div>

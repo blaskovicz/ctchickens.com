@@ -111,6 +111,19 @@ describe('PetHen', () => {
     expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
     expect(wrapper.findAll('.hen-egg')).toHaveLength(1);
 
+    // She's had enough for now.
+    const fedAt = () => JSON.parse(localStorage.getItem('pet-hen')!).hen.caredAt.food;
+    const before = fedAt();
+    await wait(60_000);
+    const feed = wrapper.find('[aria-label="Feed, ready in 6h"]');
+    await feed.trigger('click');
+    expect(wrapper.find('.hen-news').text()).toContain("She's stuffed");
+    expect(wrapper.find('.bowl').exists()).toBe(false);
+    expect(fedAt()).toBe(before);
+    vi.setSystemTime(Date.now() + 6 * 60 * 60_000);
+    await wait(60_000);
+    expect(feed.text()).toBe('Feed');
+
     wrapper.unmount();
     await visit('/');
     expect(JSON.parse(localStorage.getItem('pet-hen')!).hen).toMatchObject({ name: 'Dolly', eggs: [expect.any(String)] });
