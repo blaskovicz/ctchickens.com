@@ -5,6 +5,7 @@ const { postChat } = vi.hoisted(() => ({ postChat: vi.fn() }));
 vi.mock('../../functions/src/announcementHelpers', () => ({ postAnnouncementToSupportThread: postChat }));
 
 import { reminderChatText, reminderMessage, reminderToSend, sendMembershipReminders } from '../../functions/src/membershipReminders';
+import { renderTemplate } from '../../functions/src/emailHelpers';
 import { updateMembershipRecord } from '../../functions/src/membershipHelpers';
 
 const DUE = '2027-01-17';
@@ -52,7 +53,13 @@ describe('what it says', () => {
     expect(m.firstName).toBe('Ruth');
     expect(m.lines[0]).toBe('The CT Chickens membership for Pond Place is up for renewal on January 17. You can renew for another year at your founder rate of $25.');
     expect(message('soon', '2026-12-27', false).lines[0]).toContain('for another year for $49.');
-    expect(reminderChatText(m)).toContain('[Open your farm page](https://ctchickens.com/#/directory/pond-place)');
+    expect(reminderChatText(m)).toContain('[Open your farm page](https://ctchickens.com/directory/pond-place)');
+  });
+
+  it('links to the farm page and inbox in the email', () => {
+    const html = renderTemplate('membership-reminder-body.html', { ...message('soon', '2026-12-27') });
+    expect(html).toContain('href="https://ctchickens.com/directory/pond-place"');
+    expect(html).toMatch(/href="https:\/\/ctchickens\.com\/inbox"[^>]*>Send us a message/);
   });
 
   it('fits the day it goes out', () => {
