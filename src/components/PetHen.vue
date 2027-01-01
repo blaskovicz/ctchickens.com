@@ -13,7 +13,9 @@ import {
 
 const APPEARS_AFTER = 20_000;
 const TRY_AGAIN_AFTER = 5_000;
-const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: one stroll per visit
+// A visiting hen walks by once per visit. One who's been kept comes back around.
+const COMES_BACK_AFTER = 3 * 60_000;
+const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: when she last walked
 
 const route = useRoute();
 const { hen, shooed, cardOpen, refresh, openCard, adopt, care, collect, setShooed } = usePetHen();
@@ -35,8 +37,14 @@ let appearTimer: ReturnType<typeof setTimeout> | undefined;
 let startleTimer: ReturnType<typeof setTimeout> | undefined;
 let lookTimer: ReturnType<typeof setInterval> | undefined;
 
-const hasStrolled = () => {
-  try { return sessionStorage.getItem(STROLLED_KEY) !== null; } catch { return false; }
+const lastStroll = (): number | null => {
+  try {
+    const at = sessionStorage.getItem(STROLLED_KEY);
+    return at === null ? null : Number(at);
+  } catch { return null; }
+};
+const noteStroll = () => {
+  try { sessionStorage.setItem(STROLLED_KEY, String(Date.now())); } catch { /* she may come round again */ }
 };
 const prefersStillness = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -49,16 +57,19 @@ const isBusy = () =>
 
 const waitToStroll = (delay: number) => {
   clearTimeout(appearTimer);
-  if (strolling.value || shooed.value || !onHenPage.value || hasStrolled() || prefersStillness()) return;
+  if (strolling.value || shooed.value || !onHenPage.value || prefersStillness()) return;
+  const last = lastStroll();
+  if (last !== null && !hen.value) return;
+  const resting = last === null ? 0 : last + COMES_BACK_AFTER - Date.now();
   appearTimer = setTimeout(() => {
     if (isBusy()) waitToStroll(TRY_AGAIN_AFTER);
-    else startStroll();
-  }, delay);
+    else startStroll(Math.random() < 0.5);
+  }, Math.max(delay, resting));
 };
 
-const startStroll = () => {
-  try { sessionStorage.setItem(STROLLED_KEY, '1'); } catch { /* she may come round again */ }
-  leftward.value = Math.random() < 0.5;
+const startStroll = (goLeft: boolean) => {
+  noteStroll();
+  leftward.value = goLeft;
   strolling.value = true;
   lookTimer = setInterval(lookDown, 150);
 };
@@ -67,6 +78,13 @@ const endStroll = () => {
   clearInterval(lookTimer);
   clearTimeout(startleTimer);
   strolling.value = pecking.value = startled.value = overControl.value = false;
+  leaving.value = null;
+};
+
+const walkedOff = () => {
+  endStroll();
+  noteStroll();
+  waitToStroll(APPEARS_AFTER);
 };
 
 // Passing over a button or link, she lets taps through to it. Whole cards are links too, but she's
@@ -84,6 +102,7 @@ const lookDown = () => {
       return control !== null && !el.contains(control) && control.getBoundingClientRect().height < SMALL;
     })
   );
+  if (leaving.value) return;
   // She stops for a peck halfway, to match the pause in the stroll animation.
   const progress = (box.left + box.width / 2) / window.innerWidth;
   pecking.value = Math.abs(progress - 0.5) < 0.02;
@@ -103,34 +122,74 @@ const tapHen = () => {
   }, 900);
 };
 
-// She flaps up from where she was tapped and lands in her card, so it's clearly the same hen. The one
-// in the card stays hidden until then.
-const flyer = ref<{ mirrored: boolean } | null>(null);
+// --- Getting between the page and her card ---
+// She flies up from where she was tapped and hops back down when it closes, so it's clearly the same
+// hen. The one in the card stays hidden while she's in the air.
+interface Spot { left: number; top: number; width: number }
+const flyer = ref<{ mirrored: boolean; leaving: boolean } | null>(null);
 const flyerEl = ref<HTMLElement | null>(null);
 const portrait = ref<HTMLElement | null>(null);
+let flights = 0;
 
-const flyIn = async (from: DOMRect, mirrored: boolean) => {
-  flyer.value = { mirrored };
-  await nextTick();
+const cancelFlight = () => {
+  flights++;
+  flyer.value = null;
+};
+
+const fly = (from: Spot, to: Spot, landed: () => void) => {
+  const flight = ++flights;
+  const land = () => {
+    if (flight !== flights) return;
+    flyer.value = null;
+    landed();
+  };
   const el = flyerEl.value;
+  if (!el?.animate) return land();
+  const width = Math.max(from.width, to.width);
+  const at = (left: number, top: number, size: number) => `translate(${left}px, ${top}px) scale(${size / width})`;
+  el.style.width = `${width}px`;
+  el.animate([
+    { transform: at(from.left, from.top, from.width), easing: 'ease-out' },
+    { transform: at((from.left + to.left) / 2, Math.min(from.top, to.top) - 50, (from.width + to.width) / 2), easing: 'ease-in' },
+    { transform: at(to.left, to.top, to.width) },
+  ], { duration: 750, fill: 'both' }).onfinish = land;
+};
+
+const flyIn = async (from: Spot, mirrored: boolean) => {
+  flyer.value = { mirrored, leaving: false };
+  await nextTick();
   const spot = portrait.value;
   const yard = spot?.parentElement;
-  if (!el?.animate || !spot || !yard || !card.value) {
-    flyer.value = null;
-    return;
-  }
+  if (!spot || !yard || !card.value) return cancelFlight();
   // Offsets rather than its position on screen, because the card is still sliding in.
-  const x = card.value.offsetLeft + yard.offsetLeft + spot.offsetLeft;
-  const y = card.value.offsetTop + yard.offsetTop + spot.offsetTop;
-  const width = spot.offsetWidth;
-  const small = from.width / width;
-  el.style.width = `${width}px`;
-  const flight = el.animate([
-    { transform: `translate(${from.left}px, ${from.top}px) scale(${small})`, easing: 'ease-out' },
-    { transform: `translate(${(from.left + x) / 2}px, ${Math.min(from.top, y) - 50}px) scale(${(small + 1) / 2})`, easing: 'ease-in' },
-    { transform: `translate(${x}px, ${y}px) scale(1)` },
-  ], { duration: 750, fill: 'both' });
-  flight.onfinish = () => { flyer.value = null; };
+  fly(from, {
+    left: card.value.offsetLeft + yard.offsetLeft + spot.offsetLeft,
+    top: card.value.offsetTop + yard.offsetTop + spot.offsetTop,
+    width: spot.offsetWidth,
+  }, () => {});
+};
+
+// Down to the bottom of the page, then off the far side. A hen who's been shooed leaves in a hurry.
+const WALKER = { width: 60, height: 55, bottom: 2 }; // matches .hen-walker
+const leaving = ref<Record<string, string> | null>(null);
+
+const hopDown = async (hurry: boolean) => {
+  const spot = portrait.value;
+  if (!spot) return;
+  const from = spot.getBoundingClientRect();
+  spot.style.visibility = 'hidden'; // the card takes a moment to fade
+  const left = from.left + (from.width - WALKER.width) / 2;
+  const goLeft = left + WALKER.width / 2 > window.innerWidth / 2;
+  const to = goLeft ? -WALKER.width - 10 : window.innerWidth + 10;
+  flyer.value = { mirrored: goLeft, leaving: true };
+  await nextTick();
+  const ground = window.innerHeight - WALKER.bottom - WALKER.height;
+  fly(from, { left, top: ground, width: WALKER.width }, () => {
+    // The pace of her usual walk, which crosses the whole page in 9 seconds.
+    const seconds = Math.abs(to - left) / (window.innerWidth + 80) * 9 / (hurry ? 3 : 1);
+    leaving.value = { '--from': `${left}px`, '--to': `${to}px`, '--time': `${seconds.toFixed(2)}s` };
+    startStroll(goLeft);
+  });
 };
 
 // The name as well: until the first page opens, the path is already "/", so opening the home page
@@ -138,6 +197,7 @@ const flyIn = async (from: DOMRect, mirrored: boolean) => {
 watch([() => route.name, () => route.path], () => {
   if (!onHenPage.value) {
     endStroll();
+    cancelFlight();
     cardOpen.value = false;
   }
   waitToStroll(APPEARS_AFTER);
@@ -300,15 +360,14 @@ const toggleWandering = () => {
     return;
   }
   setShooed(false);
-  // She may have had this visit's walk already.
-  try { sessionStorage.removeItem(STROLLED_KEY); } catch { /* nothing saved to clear */ }
-  news.value = "Out she goes! She'll be by soon after you close this.";
+  news.value = 'Ready when you are. Close this and out she goes!';
 };
 
 watch(cardOpen, async (open) => {
   clearInterval(clock);
   if (open) {
     endStroll();
+    if (flyer.value?.leaving) cancelFlight();
     news.value = '';
     now.value = Date.now();
     hearts.value = 0;
@@ -319,10 +378,13 @@ watch(cardOpen, async (open) => {
     card.value?.focus();
   } else {
     clearTimeout(actTimer);
-    flyer.value = null;
+    cancelFlight();
     returnFocusTo?.focus?.({ preventScroll: true });
     returnFocusTo = null;
-    waitToStroll(APPEARS_AFTER);
+    // On the roost she stays put. This runs before the card goes, so she can start from where she is.
+    const roosting = shooed.value && hen.value;
+    if (onHenPage.value && !roosting && !prefersStillness()) hopDown(shooed.value);
+    else waitToStroll(APPEARS_AFTER);
   }
 });
 
@@ -336,6 +398,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   endStroll();
+  cancelFlight();
   clearTimeout(appearTimer);
   clearTimeout(actTimer);
   clearInterval(clock);
@@ -348,9 +411,10 @@ onUnmounted(() => {
     <div v-if="strolling" class="hen-path" aria-hidden="true">
       <div
         ref="walker"
+        :style="leaving"
         class="hen-walker"
-        :class="{ leftward, startled, 'over-control': overControl }"
-        @animationend.self="endStroll"
+        :class="{ leftward, startled, 'over-control': overControl, leaving }"
+        @animationend.self="walkedOff"
         @click="tapHen"
       >
         <span v-if="startled" class="hen-bubble">BAWK!</span>
@@ -479,6 +543,7 @@ onUnmounted(() => {
   animation: stroll 11s linear forwards;
 }
 .hen-walker.leftward { animation-direction: reverse; }
+.hen-walker.leaving { animation: leave var(--time) linear forwards; }
 .hen-walker:hover, .hen-walker.startled { animation-play-state: paused; }
 .hen-walker.over-control { pointer-events: none; }
 .hen-mirrored { transform: scaleX(-1); }
@@ -511,6 +576,8 @@ onUnmounted(() => {
   z-index: 1036;
 }
 .hen-portrait.away { visibility: hidden; }
+
+@keyframes leave { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
 
 .hen-card {
   position: fixed;

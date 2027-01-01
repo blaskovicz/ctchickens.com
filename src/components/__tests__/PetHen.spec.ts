@@ -224,17 +224,55 @@ describe('PetHen', () => {
     expect(JSON.parse(localStorage.getItem('pet-hen')!)).toMatchObject({ hen: { name: 'Dolly', eggs: ['cream'] }, shooed: true });
   });
 
-  it('walks again when asked to, even if she already has this visit', async () => {
-    const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: [], lastEggDay: null };
-    localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed: true }));
-    sessionStorage.setItem('pet-hen-strolled', '1');
-    await visit('/');
-    const { usePetHen } = await import('../../composables/usePetHen');
-    usePetHen().openCard();
-    await flushPromises();
-    await button('Time to free range').trigger('click');
-    await wrapper.find('.hen-close').trigger('click');
-    await wait(20_500);
-    expect(walking()).toBe(true);
+  describe('once she has been kept', () => {
+    const keep = (shooed: boolean) => {
+      const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: [], lastEggDay: null };
+      localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed }));
+    };
+    const openCard = async () => {
+      const { usePetHen } = await import('../../composables/usePetHen');
+      usePetHen().openCard();
+      await flushPromises();
+    };
+
+    it('hops down and walks off when her card closes, then comes back in a few minutes', async () => {
+      keep(false);
+      const router = await visit('/');
+      await openCard();
+      await wrapper.find('.hen-close').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('.hen-walker').classes()).toContain('leaving');
+      await wrapper.find('.hen-walker').trigger('animationend');
+      expect(walking()).toBe(false);
+      await wait(100_000);
+      await router.push('/directory'); // doesn't start the wait over
+      await wait(75_000);
+      expect(walking()).toBe(false);
+      await wait(10_000);
+      expect(walking()).toBe(true);
+      expect(wrapper.find('.hen-walker').classes()).not.toContain('leaving');
+    });
+
+    it('goes straight back to her card if tapped on the way out', async () => {
+      keep(false);
+      await visit('/');
+      await openCard();
+      await wrapper.find('.hen-close').trigger('click');
+      await flushPromises();
+      await wrapper.find('.hen-walker').trigger('click');
+      await wait(1_000);
+      expect(walking()).toBe(false);
+      expect(wrapper.find('.hen-card').exists()).toBe(true);
+    });
+
+    it('heads out when let off the roost', async () => {
+      keep(true);
+      await visit('/');
+      await openCard();
+      await button('Time to free range').trigger('click');
+      await wrapper.find('.hen-close').trigger('click');
+      await flushPromises();
+      expect(walking()).toBe(true);
+    });
   });
 });
