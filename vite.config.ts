@@ -44,6 +44,10 @@ export default defineConfig({
     setupFiles: ['./src/__tests__/setup.ts'],
     fileParallelism: false,
     maxWorkers: 1,
+    // Now and then the Firestore emulator connection gets a garbled reply, and the SDK then waits too
+    // long to reconnect. It can hit any emulator test. A retry signs in again, which reconnects.
+    // Only in CI, and marked "retry" in the log, so a test that is flaky for another reason still shows.
+    retry: process.env.CI ? 2 : 0,
     env: {
       VITE_APP_USE_EMULATOR: 'true',
       VITE_FIREBASE_PROJECT_ID: "demo-ct-chickens",
