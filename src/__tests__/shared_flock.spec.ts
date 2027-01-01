@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
-  BadRequest, boardChanges, boardRow, careCounts, connecticutDay, monthOf, playFlock, readAction, readFlock,
+  BadRequest, boardChanges, boardOwner, boardRow, careCounts, connecticutDay, monthOf, playFlock, readAction, readFlock,
   type BroughtHen, type Flock, type FlockAction, type FlockMoment,
 } from '../shared-flock';
 import { todayInConnecticut } from '../shared-membership';
@@ -131,7 +131,7 @@ describe('looking after a saved hen', () => {
   });
 
   it('turns everything down without a hen', () => {
-    for (const action of [{ action: 'care', hen: 'x', need: 'food' }, { action: 'collect', collected: 1 }, { action: 'joinBoard' }] as FlockAction[]) {
+    for (const action of [{ action: 'care', hen: 'x', need: 'food' }, { action: 'collect', collected: 1 }, { action: 'joinBoard', showName: true }] as FlockAction[]) {
       expect(playFlock(null, action, at(NOON))).toMatchObject({ flock: null, refused: 'no_hen' });
     }
     for (const hen of ['nobody', 'constructor', '__proto__', 'toString']) {
@@ -151,7 +151,7 @@ describe('looking after a saved hen', () => {
 });
 
 describe('the leaderboard', () => {
-  const join = (flock: Flock, now = NOON) => play(flock, { action: 'joinBoard' }, now);
+  const join = (flock: Flock, now = NOON) => play(flock, { action: 'joinBoard', showName: true }, now);
   const leave = (flock: Flock, now = NOON) => play(flock, { action: 'leaveBoard' }, now).flock!;
 
   it('shows who she belongs to, her name, breed and this month\'s eggs, and never counts the ones she brought', () => {
@@ -168,6 +168,16 @@ describe('the leaderboard', () => {
     const { owner: _, ...older } = on.board;
     const old = readFlock({ ...on, board: older })!;
     expect(boardRow(tend(old, NOON + DAY), '2027-01')).toMatchObject({ owner: null, eggs: 2 });
+  });
+
+  it('shows a first name and last initial, and never more', () => {
+    const names: [string, string | null][] = [
+      ['Ann Baker', 'Ann B.'], ['Ann Marie Baker', 'Ann B.'], ['  Ann   Baker ', 'Ann B.'], ['Ann\u00a0Baker', 'Ann B.'],
+      ['Ann Baker Jr.', 'Ann B.'], ['Ann Baker III', 'Ann B.'], ['Ann Baker (Smith)', 'Ann B.'], ['Anne-Marie de la cruz', 'Anne-Marie C.'],
+      ['Ann \u{1f414}', 'Ann'], ['\u{1f414} Ann Baker', 'Ann B.'], ['Ann', 'Ann'], ['Ann \u{20000}x', 'Ann \u{20000}.'], ['Élodie Ångström', 'Élodie Å.'],
+      ['x'.repeat(99), 'x'.repeat(30)], ['李小龍', null], ['', null], ['  ', null], ['\u{1f414}', null],
+    ];
+    for (const [full, shown] of names) expect(boardOwner(full), full).toBe(shown);
   });
 
   it('lists every hen in the flock, oldest member first', () => {
@@ -201,7 +211,7 @@ describe('the leaderboard', () => {
 describe('requests', () => {
   const hen = brought();
   it('reads the five it knows', () => {
-    for (const ok of [{ action: 'save', hen }, { action: 'care', hen: 'x', need: 'love' }, { action: 'collect', collected: 3 }, { action: 'joinBoard' }, { action: 'leaveBoard' }]) {
+    for (const ok of [{ action: 'save', hen }, { action: 'care', hen: 'x', need: 'love' }, { action: 'collect', collected: 3 }, { action: 'joinBoard', showName: true }, { action: 'leaveBoard' }]) {
       expect(readAction(ok)).toEqual(ok);
     }
   });
@@ -209,7 +219,7 @@ describe('requests', () => {
   it('throws out everything else', () => {
     const bad: unknown[] = [
       null, undefined, 7, 'save', [], {}, { action: 'constructor' }, { action: 'giveEggs' }, { action: ['save'] },
-      { action: 'joinBoard', month: '2027-01' }, { action: 'care', hen: 'x', need: 'eggs' }, { action: 'care', hen: 7, need: 'food' },
+      { action: 'joinBoard' }, { action: 'joinBoard', showName: 'yes' }, { action: 'joinBoard', showName: true, owner: 'Zach A.' }, { action: 'care', hen: 'x', need: 'eggs' }, { action: 'care', hen: 7, need: 'food' },
       { action: 'care', hen: 'x', need: 'food', now: 0 }, { action: 'care', hen: 'x'.repeat(65), need: 'food' },
       { action: 'collect', collected: -1 }, { action: 'collect', collected: 2.5 }, { action: 'collect', collected: NaN }, { action: 'collect', collected: '3' },
       { action: 'save' }, { action: 'save', hen: [] }, { action: 'save', hen: { ...hen, caredAt: {} } }, { action: 'save', hen: { ...hen, months: {} } },
@@ -234,7 +244,7 @@ describe('a cheater with the source code', () => {
         const sent = pick<unknown>([
           { action: 'save', hen: brought({ eggs: Array(Math.floor(rand() * 60)).fill('gold'), eggDays: [], collected: Math.floor(rand() * 99) }) },
           ...NEEDS.map(need => ({ action: 'care', hen: flock ? henId(flock) : 'x', need })), { action: 'care', hen: 'nobody', need: 'food' },
-          { action: 'collect', collected: Math.floor(rand() * 200) }, { action: 'joinBoard' }, { action: 'joinBoard' }, { action: 'leaveBoard' },
+          { action: 'collect', collected: Math.floor(rand() * 200) }, { action: 'joinBoard', showName: true }, { action: 'joinBoard', showName: true }, { action: 'leaveBoard' },
         ]);
         const before: Flock | null = flock;
         const month = monthOf(connecticutDay(now));

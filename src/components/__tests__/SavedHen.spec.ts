@@ -316,7 +316,7 @@ describe('a saved hen', () => {
       await flip();
       const [first, second] = wrapper.findAll('.hen-row');
       expect(first!.text()).toMatch(/^Ann B\.\s*Dolly, Pearl\s*3/);
-      expect(second!.text()).toMatch(/^Mabel\s*1/);
+      expect(second!.text()).toMatch(/^A member\s*Mabel\s*1/);
     });
 
     it('does not rank one or two hens, and can fail politely', async () => {

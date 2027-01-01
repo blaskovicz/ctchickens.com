@@ -231,6 +231,25 @@ describe('a saved hen on a bad connection', () => {
     expect(acting).toEqual([]);
   });
 
+  it('does not say joining or leaving the board failed when only the answer was lost', async () => {
+    saved(1);
+    Object.assign(mine(), { eggs: [{ color: 'white', day: null, hen: 'x' }], collected: 1 });
+    await visit('ann');
+    await openCard();
+    await wrapper.find('.hen-flip').trigger('click');
+    cloud.loses = true;
+    for (const [pressed, next] of [['Put Reba on the board', 'Take Reba off the board'], ['Take Reba off the board', 'Put Reba on the board']] as const) {
+      await press(pressed);
+      await wait(50);
+      expect(button(next)).toBeTruthy();
+      expect(wrapper.text()).not.toContain("didn't go through");
+    }
+    cloud.play = () => { throw new Error('down'); };
+    await press('Put Reba on the board');
+    await wait(50);
+    expect(wrapper.text()).toContain("didn't go through");
+  });
+
   it('notices when another tab has saved her', async () => {
     keep();
     await visit('ann');

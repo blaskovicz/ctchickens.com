@@ -58,7 +58,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
     const id = await henId();
     await Promise.all([
       ...Array.from({ length: 10 }, () => send({ action: 'care', hen: id, need: 'love' })),
-      ...Array.from({ length: 5 }, () => send({ action: 'joinBoard' })),
+      ...Array.from({ length: 5 }, () => send({ action: 'joinBoard', showName: true })),
     ]);
     expect(await flock()).toMatchObject({ lastEggDay: '2027-01-10', months: { '2027-01': { eggs: 1, gold: 0 } } });
     expect((await flock())!.eggs).toHaveLength(2);
@@ -71,7 +71,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
       for (let run = 0; run < 5; run++) {
         uid = `member-${Date.now()}-${++next}`;
         await moveIn();
-        await send({ action: 'joinBoard' });
+        await send({ action: 'joinBoard', showName: true });
         // With a row already up, and another egg on the way.
         await ready(NOON - DAY);
         await care('love', NOON - DAY);
@@ -91,13 +91,21 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
 
   it('clears every month she was on the board, and starts each new one empty', async () => {
     await moveIn();
-    await send({ action: 'joinBoard' });
+    await send({ action: 'joinBoard', showName: true });
     const february = Date.UTC(2027, 1, 3, 17);
     for (const now of [NOON, february]) { await ready(now); await care('love', now); }
     expect([await rows('2027-01'), await rows('2027-02'), await rows('2027-03')].map(r => r.length)).toEqual([1, 1, 0]);
     await send({ action: 'leaveBoard' }, february);
     expect([...await rows('2027-01'), ...await rows('2027-02')]).toEqual([]);
   }, 20000);
+
+  it('joins nobody if their name can\'t be looked up', async () => {
+    await moveIn();
+    const before = await flock();
+    const broken = { ...outside(NOON), boardName: async () => { throw new Error('no answer'); } };
+    await expect(tendFlockFor(db, uid, { action: 'joinBoard', showName: true }, broken)).rejects.toThrow('no answer');
+    expect(await flock()).toEqual(before);
+  });
 
   it('says no without changing anything, and says what is true now', async () => {
     await moveIn();

@@ -78,7 +78,7 @@ describe('useHenAccount', () => {
     await settle();
     let reply = (_: unknown) => {};
     fire.call = () => new Promise((resolve) => { reply = resolve; });
-    const sent = account.send({ action: 'joinBoard' });
+    const sent = account.send({ action: 'joinBoard', showName: true });
     await settle();
     fire.arrive({ uid: 'bob' });
     await settle();
@@ -100,7 +100,7 @@ describe('useHenAccount', () => {
       order.push('end');
       return answer(flock(order.length === 2 ? 7 : 6), Date.now() + 90_000);
     };
-    const both = Promise.all([account.send({ action: 'joinBoard' }), account.send({ action: 'leaveBoard' })]);
+    const both = Promise.all([account.send({ action: 'joinBoard', showName: true }), account.send({ action: 'leaveBoard' })]);
     await vi.advanceTimersByTimeAsync(300);
     await both;
     expect(order).toEqual(['start joinBoard', 'end', 'start leaveBoard', 'end']);
@@ -115,8 +115,20 @@ describe('useHenAccount', () => {
     await settle();
     fire.docs['flocks/ann'] = flock(6);
     fire.call = async () => { throw Object.assign(new Error('no token'), { code: 'functions/unauthenticated' }); };
-    expect(await account.send({ action: 'joinBoard' })).toBe(null);
+    expect(await account.send({ action: 'joinBoard', showName: true })).toBe(null);
     expect([account.status.value, account.flock.value!.rev]).toEqual(['ready', 6]);
+  });
+
+  it('gives up on a call that never finishes, so the next one gets its turn', async () => {
+    fire.docs['flocks/ann'] = flock(5);
+    const account = await start();
+    fire.arrive({ uid: 'ann' });
+    await settle();
+    let calls = 0;
+    fire.call = () => (++calls === 1 ? new Promise(() => {}) : Promise.resolve(answer(flock(6))));
+    const both = Promise.all([account.send({ action: 'collect', collected: 1 }), account.send({ action: 'leaveBoard' })]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await both).map(a => a?.flock?.rev)).toEqual([undefined, 6]);
   });
 
   it('does not guess at a flock from a newer version', async () => {

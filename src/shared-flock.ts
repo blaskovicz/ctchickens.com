@@ -54,7 +54,7 @@ export type FlockAction =
   | { action: 'save'; hen: BroughtHen }
   | { action: 'care'; hen: string; need: Need }
   | { action: 'collect'; collected: number }
-  | { action: 'joinBoard' }
+  | { action: 'joinBoard'; showName: true } // from a page that told them their name will show
   | { action: 'leaveBoard' };
 
 export type Refusal = 'no_hen' | 'too_soon';
@@ -78,7 +78,7 @@ export interface FlockMoment extends Moment {
 }
 
 export interface BoardRow {
-  owner: string | null; // null for anyone who joined before the board showed people
+  owner: string | null; // null if they joined before the board showed people, or have no name it can use
   hens: { name: string; breed: string }[];
   eggs: number;
   gold: number;
@@ -155,6 +155,8 @@ export const readAction = (sent: unknown): FlockAction => {
     case 'collect':
       return { action, collected: whole(fields(sent, ['action', 'collected']).collected) };
     case 'joinBoard':
+      if (fields(sent, ['action', 'showName']).showName !== true) throw new BadRequest('Expected them to agree to show their name.');
+      return { action, showName: true };
     case 'leaveBoard':
       fields(sent, ['action']);
       return { action };
@@ -282,6 +284,19 @@ export const playFlock = (flock: Flock | null, sent: FlockAction, moment: FlockM
 };
 
 // --- The leaderboard ---
+
+// "Ann Marie Baker Jr." as "Ann B.". Null if it can't be shortened without giving away more than the
+// first name, such as one written without spaces.
+const NOT_A_LAST_NAME = /^(jr|sr|ii|iii|iv)\.?$/i;
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+export const boardOwner = (fullName: string): string | null => {
+  const [first, ...rest] = fullName.split(/\s+/).filter(word => /^\p{L}/u.test(word));
+  if (!first) return null;
+  const last = rest.filter(word => !NOT_A_LAST_NAME.test(word)).pop();
+  if (!last && NO_SPACES.test(first)) return null;
+  const short = [...first].slice(0, 30).join('');
+  return last ? `${short} ${[...last][0]!.toUpperCase()}.` : short;
+};
 
 // Oldest member of the flock first. There is only one for now.
 const hensInOrder = (flock: Flock) => Object.entries(flock.hens).sort(([, a], [, b]) => a.joinedAt - b.joinedAt);

@@ -83,7 +83,7 @@
             <p>When you sign in with Facebook, we receive your <strong>name</strong>, <strong>profile picture</strong>, <strong>email address</strong> and a <strong>Facebook-issued user ID</strong>. We do not request your friends list, posts, pages, groups or any other Facebook data. We use this information to:</p>
             <ul>
               <li><strong>Create and secure your account</strong> — your Facebook user ID lets you sign in and links you to the listings, classifieds and messages you own.</li>
-              <li><strong>Identify you to other members</strong> — your name and profile picture are shown next to messages you send, on listings you own, and on ownership claims you submit. On classified ads only your first name and last initial are shown.</li>
+              <li><strong>Identify you to other members</strong> — your name and profile picture are shown next to messages you send, on listings you own, and on ownership claims you submit. On classified ads, and on the pet hen leaderboard if you choose to join it, only your first name and last initial are shown.</li>
               <li><strong>Send you service emails</strong> — your email address is used to notify you about your account and activity: welcome emails, when your listing is approved or published, when a classified is approved, rejected or about to expire, when you receive a new message, and replies to support requests. We may also send occasional announcements about the Site to members; you can ask us to stop at any time.</li>
               <li><strong>Prevent abuse</strong> — we use your account identity to enforce listing limits and to act on reports of spam or misconduct.</li>
             </ul>
@@ -123,7 +123,7 @@
             <ul>
               <li>Account information is kept while your account exists and is deleted when you request deletion.</li>
               <li>Expired classified ads and their photos are removed automatically after they expire; unused listing photos are removed automatically.</li>
-              <li>A saved pet hen is kept while your account exists. Past months of the leaderboard are kept, but only the current month is shown. Taking her off removes her from every month.</li>
+              <li>A saved pet hen is kept while your account exists. Past months of the leaderboard are kept and stay public, though the Site shows only the current one. Taking her off removes her, and your name, from every month.</li>
               <li>Messages are kept so both participants can see their conversation history, until deletion is requested.</li>
             </ul>
           </section>

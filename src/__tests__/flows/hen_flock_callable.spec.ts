@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { httpsCallable } from 'firebase/functions';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
-import { FacebookAuthProvider, linkWithCredential, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
+import { FacebookAuthProvider, linkWithCredential, signInWithEmailAndPassword, signOut, unlink, updateProfile } from 'firebase/auth';
 import { functions, db, auth } from '../../firebase';
 import { connecticutDay, monthOf, type Flock } from '../../shared-flock';
 import { clearAuthEmulator, clearFirestoreEmulator, createTestUser } from '../test-helpers';
@@ -61,7 +61,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', 
     const id = Object.keys(flock.hens)[0]!;
     for (const need of ['food', 'water', 'love']) await tend({ action: 'care', hen: id, need });
     expect((await tend({ action: 'care', hen: id, need: 'food' })).refused).toBe('too_soon');
-    await tend({ action: 'joinBoard' });
+    await tend({ action: 'joinBoard', showName: true });
     expect((await getDoc(doc(db, 'flocks', uid))).data()).toMatchObject({ months: { [month]: { eggs: 1 } }, board: { on: true } });
 
     await signOut(auth);
@@ -79,8 +79,22 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', 
 
     await again('ann@example.com');
     await tend({ action: 'leaveBoard' });
-    await tend({ action: 'joinBoard' });
+    await tend({ action: 'joinBoard', showName: true });
     expect((await board()).empty).toBe(true);
+  }, 60000);
+
+  it('gives nobody a name without a Facebook login, or without asking', async () => {
+    const uid = await login('ann@example.com');
+    await linkFacebook('Ann Baker');
+    await unlink(auth.currentUser!, 'facebook.com');
+    const { flock } = await tend({ action: 'save', hen: { ...hen, name: 'Zach A.' } });
+    for (const need of ['food', 'water', 'love']) await tend({ action: 'care', hen: Object.keys(flock.hens)[0]!, need });
+    // What the first version of the page sends. It said their name wouldn't show.
+    await expect(tend({ action: 'joinBoard' })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
+    expect((await board()).empty).toBe(true);
+    await tend({ action: 'joinBoard', showName: true });
+    expect((await board()).docs[0]!.data()).toMatchObject({ owner: null, hens: [{ name: 'Zach A.' }] });
+    expect((await getDoc(doc(db, 'flocks', uid))).data()).toMatchObject({ board: { owner: null } });
   }, 60000);
 
   it('keeps every browser from writing, and other people from looking', async () => {

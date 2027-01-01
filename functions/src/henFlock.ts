@@ -4,9 +4,8 @@ import { randomUUID } from 'crypto';
 import { getAuth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { formatDisplayName } from './emailHelpers';
 import {
-  BadRequest, boardChanges, connecticutDay, monthOf, playFlock, readAction, readFlock,
+  BadRequest, boardChanges, boardOwner, connecticutDay, monthOf, playFlock, readAction, readFlock,
   type Flock, type FlockAction, type Played,
 } from './shared-flock';
 
@@ -21,8 +20,7 @@ const rowRef = (db: Firestore, month: string, id: string) =>
 // because people can change those from a browser.
 export async function boardName(uid: string): Promise<string | null> {
   const { providerData } = await getAuth().getUser(uid);
-  const name = providerData.find(({ providerId }) => providerId === 'facebook.com')?.displayName?.trim();
-  return name ? formatDisplayName(name).slice(0, 40) : null;
+  return boardOwner(providerData.find(({ providerId }) => providerId === 'facebook.com')?.displayName ?? '');
 }
 
 // The clock, chance, IDs and logins can be replaced in tests.

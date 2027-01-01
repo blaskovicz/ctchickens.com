@@ -17,6 +17,7 @@ type Answer = Played & { now: number };
 
 const TRY_AGAIN_AFTER = 3_000;
 const TOO_SLOW = 10_000;
+const STUCK = 15_000;
 const KNOWN_VERSION = 1;
 
 const status = ref<AccountStatus>('waiting');
@@ -99,13 +100,21 @@ const start = () => {
 
 const reload = () => (status.value === 'ready' ? read().catch(() => {}) : Promise.resolve());
 
+// TOO_SLOW starts only once Firebase has checked the login and the page. If that never finishes, neither
+// would anything waiting in line behind it.
+const unlessStuck = <T>(work: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const stuck = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Stuck.')), STUCK); });
+  return Promise.race([work, stuck]).finally(() => clearTimeout(timer));
+};
+
 // One at a time, in order. Answers with null if it isn't known what happened, after looking again.
 const send = (action: FlockAction): Promise<Answer | null> => {
   const mine = visit;
   const sent = line.then(async () => {
     if (mine !== visit) return null;
     try {
-      const { data } = await httpsCallable<FlockAction, Answer>(functions, 'tendFlock', { timeout: TOO_SLOW })(action);
+      const { data } = await unlessStuck(httpsCallable<FlockAction, Answer>(functions, 'tendFlock', { timeout: TOO_SLOW })(action));
       if (mine !== visit) return null;
       const next = readFlock(data.flock);
       check(next);

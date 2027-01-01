@@ -28,7 +28,9 @@ const readRow = (id: string, saved: object): Row => {
   return { id, owner, hens: hens ?? [{ name: name ?? '', breed: breed ?? '' }], eggs, gold };
 };
 const henNames = (row: Row) => row.hens.map(({ name }) => name).join(', ');
-const whose = (row: Row) => (row.owner ? `${row.owner} (${henNames(row)})` : henNames(row));
+// Never a hen's name where a person's goes: people choose those, and could put someone else's.
+const person = (row: Row) => row.owner ?? 'A member';
+const whose = (row: Row) => `${person(row)} (${henNames(row)})`;
 const rows = ref<Row[]>([]);
 const reading = ref<'busy' | 'done' | 'failed'>('busy');
 const busy = ref(false);
@@ -55,8 +57,9 @@ const load = async () => {
 const change = async (on: boolean) => {
   busy.value = true;
   problem.value = '';
-  const answer = await setBoard(on);
-  if (!answer) problem.value = "That didn't go through. Try again in a moment.";
+  await setBoard(on);
+  // By what's there now, not by whether the answer arrived.
+  if (board.value?.on !== on) problem.value = "That didn't go through. Try again in a moment.";
   else if (on) trackEvent('hen_board_joined');
   await load();
   busy.value = false;
@@ -89,7 +92,7 @@ onMounted(() => {
 <template>
   <div>
     <h2 class="h5 fw-bold mb-0">{{ monthName }} Egg Leaders</h2>
-    <p class="small text-muted mb-3">A new contest every month. Only eggs laid after you save your hen count.</p>
+    <p class="small text-muted mb-3">A new contest every month. Eggs from before you saved your hen don't count.</p>
 
     <p v-if="reading === 'busy'" class="small text-muted" role="status">Counting eggs...</p>
     <p v-else-if="reading === 'failed'" class="small">The leaderboard wouldn't load. Flip the card and try again.</p>
@@ -103,9 +106,9 @@ onMounted(() => {
           <span v-if="rows.length >= RANKED_FROM" class="hen-place">{{ places[i] }}</span>
           <span class="hen-face"><HenPicture :breed="row.hens[0]!.breed" /></span>
           <span class="flex-grow-1 text-break">
-            {{ row.owner ?? henNames(row) }}
+            {{ person(row) }}
             <i v-if="row.eggs >= CARTON_SIZE" class="bi bi-award-fill hen-carton-done" role="img" aria-label="Filled a carton" title="Filled a carton"></i>
-            <span v-if="row.owner" class="hen-names">{{ henNames(row) }}</span>
+            <span class="hen-names">{{ henNames(row) }}</span>
           </span>
           <span class="text-nowrap">
             <span v-if="row.gold" class="hen-gold me-1" role="img" :aria-label="`${row.gold} gold, out of`" :title="`${row.gold} gold`"></span>
@@ -145,6 +148,7 @@ onMounted(() => {
   font-size: 0.9rem;
 }
 .hen-row.mine { background: #fef3c7; font-weight: 600; }
+.hen-row.mine .hen-names { color: #4b5563; }
 .hen-place { width: 1.3em; text-align: right; color: #6b7280; font-variant-numeric: tabular-nums; }
 .hen-face { width: 26px; flex-shrink: 0; }
 .hen-names { display: block; color: #6b7280; font-size: 0.8rem; font-weight: 400; line-height: 1.2; }

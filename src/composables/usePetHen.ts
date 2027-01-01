@@ -377,7 +377,7 @@ export function usePetHen() {
       }
       return egg;
     },
-    setBoard: (on: boolean) => account.send({ action: on ? 'joinBoard' : 'leaveBoard' }),
+    setBoard: (on: boolean) => account.send(on ? { action: 'joinBoard', showName: true } : { action: 'leaveBoard' }),
     setShooed(value: boolean) {
       refresh();
       shooed.value = value;
