@@ -27,7 +27,9 @@ async function seed(path: string, data: object) {
   if (!res.ok) throw new Error(await res.text());
 }
 
-describe('the admin activity page', () => {
+// The emulator sometimes answers with a garbled message, and the Firestore SDK then waits too long
+// to reconnect. Signing in again, which beforeEach does, gets a fresh connection.
+describe('the admin activity page', { retry: 2 }, () => {
   let dana: string;
   let marcus: string;
 
