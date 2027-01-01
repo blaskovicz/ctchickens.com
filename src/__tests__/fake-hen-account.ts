@@ -37,7 +37,7 @@ export const makeFakeAccount = () => {
       if (server.fails) return null;
       const now = theirTime();
       const played = playFlock(server.saved, readAction(JSON.parse(JSON.stringify(action))), {
-        now, day: connecticutDay(now), random: server.random, newId: () => `server-${++ids}`,
+        now, day: connecticutDay(now), random: server.random, newId: () => `server-${++ids}`, owner: 'Ann B.',
       });
       server.saved = played.flock;
       flock.value = played.flock;

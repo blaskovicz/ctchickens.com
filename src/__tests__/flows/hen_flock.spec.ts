@@ -29,7 +29,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
   let next = 0;
   beforeEach(() => { uid = `member-${Date.now()}-${++next}`; });
 
-  const outside = (now: number): Outside => ({ now: () => now, random: () => 0.9, newId: () => `${uid}-${++next}` });
+  const outside = (now: number): Outside => ({ now: () => now, random: () => 0.9, newId: () => `${uid}-${++next}`, boardName: async () => 'Ann B.' });
   const send = (action: unknown, now = NOON) => tendFlockFor(db, uid, action, outside(now));
   const hen = (over = {}) => ({
     id: 'b1', name: 'Dolly', breed: 'leghorn', adoptedAt: NOON - DAY, eggs: ['white'], eggDays: ['2027-01-09'], collected: 1, ...over,
@@ -62,7 +62,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
     ]);
     expect(await flock()).toMatchObject({ lastEggDay: '2027-01-10', months: { '2027-01': { eggs: 1, gold: 0 } } });
     expect((await flock())!.eggs).toHaveLength(2);
-    expect(await rows()).toEqual([{ name: 'Dolly', breed: 'leghorn', eggs: 1, gold: 0 }]);
+    expect(await rows()).toEqual([{ owner: 'Ann B.', hens: [{ name: 'Dolly', breed: 'leghorn' }], eggs: 1, gold: 0 }]);
   }, 30000);
 
   it('leaves no row behind when she leaves, or is hidden, while laying', async () => {
@@ -109,7 +109,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
   });
 
   it('clears a row nobody has any more, and turns down nonsense', async () => {
-    await db.collection('hen_boards').doc('2027-01').collection('hens').doc(`${uid}-gone`).set({ name: 'Ghost', eggs: 9, gold: 0 });
+    await db.collection('hen_boards').doc('2027-01').collection('hens').doc(`${uid}-gone`).set({ owner: null, hens: [{ name: 'Ghost', breed: 'leghorn' }], eggs: 9, gold: 0 });
     expect(await hideHenOnBoard(db, { month: '2027-01', id: `${uid}-gone` })).toEqual({ hidden: false });
     expect(await rows()).toEqual([]);
     for (const bad of [null, {}, { month: '2027-01' }, { month: '../flocks', id: 'x' }, { month: '2027-01', id: 'a/b' }]) {

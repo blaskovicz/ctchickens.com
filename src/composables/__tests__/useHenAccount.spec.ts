@@ -23,7 +23,7 @@ vi.mock('../../firestoreReads', () => ({
 
 const flock = (rev: number, over: Partial<Flock> = {}): Flock => ({
   v: 1, rev, hens: {}, eggs: [], brought: 0, collected: 0, lastEggDay: null, months: {},
-  board: { on: false, id: null, hidden: false, announced: false }, ...over,
+  board: { on: false, id: null, owner: null, hidden: false, announced: false }, ...over,
 });
 const answer = (next: Flock, now = Date.now()) => ({ flock: next, events: [], refused: null, readyIn: 0, now });
 

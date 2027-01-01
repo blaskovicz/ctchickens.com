@@ -8,7 +8,7 @@ import { playFlock, connecticutDay, type Flock } from '../../shared-flock';
 vi.mock('../../firebase', () => ({ trackEvent: vi.fn(), db: {}, functions: {} }));
 vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn(), clearThroat: vi.fn() }));
 vi.mock('../../composables/useHenAccount', async () => (await import('../../__tests__/fake-hen-account')).makeFakeAccount());
-const boardRows = vi.hoisted(() => ({ rows: [] as { id: string; name: string; breed: string; eggs: number; gold: number }[], fails: false }));
+const boardRows = vi.hoisted(() => ({ rows: [] as { id: string; eggs: number; gold: number; [field: string]: unknown }[], fails: false }));
 const hideHen = vi.hoisted(() => vi.fn());
 vi.mock('../../firestoreReads', () => ({
   readOnce: async () => {
@@ -34,7 +34,7 @@ const browserHen = (over = {}) => ({
 const keep = (over = {}) => localStorage.setItem('pet-hen', JSON.stringify({ v: 1, hen: browserHen(over), shooed: false }));
 const stored = () => JSON.parse(localStorage.getItem('pet-hen')!).hen;
 const savedFlock = (name = 'Reba', over: Partial<Flock> = {}): Flock => {
-  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => 'h1' };
+  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => 'h1', owner: 'Zoe Q.' };
   const flock = playFlock(null, { action: 'save', hen: { id: 'other', name, breed: 'ameraucana', adoptedAt: NOON, eggs: [], eggDays: [], collected: 0 } }, at).flock!;
   return { ...flock, ...over };
 };
@@ -146,7 +146,7 @@ describe('a saved hen', () => {
     await flushPromises();
     await openCard();
     const id = Object.keys(server.saved!.hens)[0]!;
-    const fed = playFlock(server.saved, { action: 'care', hen: id, need: 'food' }, { now: NOON, day: '2027-01-10', random: () => 0.9, newId: () => 'x' });
+    const fed = playFlock(server.saved, { action: 'care', hen: id, need: 'food' }, { now: NOON, day: '2027-01-10', random: () => 0.9, newId: () => 'x', owner: null });
     server.saved = fed.flock;
     await press('Feed');
     expect(news()).toContain("She's stuffed");
@@ -271,7 +271,7 @@ describe('a saved hen', () => {
     const laid = (over: Partial<Flock> = {}) => savedFlock('Reba', {
       eggs: [{ color: 'blue', day: '2027-01-10', hen: 'h1' }], collected: 1, lastEggDay: '2027-01-10', months: { '2027-01': { eggs: 1, gold: 0 } }, ...over,
     });
-    const row = (name: string, eggs: number, gold = 0) => ({ id: `r-${name}`, name, breed: 'leghorn', eggs, gold });
+    const row = (name: string, eggs: number, gold = 0) => ({ id: `r-${name}`, owner: `${name}'s P.`, hens: [{ name, breed: 'leghorn' }], eggs, gold });
 
     it('asks once, and joins and leaves', async () => {
       await visit();
@@ -280,7 +280,8 @@ describe('a saved hen', () => {
       await openCard();
       expect(wrapper.text()).toContain("Want Reba on this month's leaderboard?");
       await press('Take a look');
-      expect(wrapper.text()).toContain("January's eggs");
+      expect(wrapper.text()).toContain('January Egg Leaders');
+      expect(wrapper.text()).toContain("Anyone will see your first name and last initial, and Reba's name, breed and eggs.");
       expect(wrapper.text()).toContain("Nobody's on the board yet");
       await press('Put Reba on the board');
       expect(server.saved!.board.on).toBe(true);
@@ -294,7 +295,7 @@ describe('a saved hen', () => {
     it('shares places between equal hens, and marks cartons and her own row', async () => {
       boardRows.rows = [row('Ann', 13), row('Bea', 9, 1), row('Cat', 9), { ...row('Reba', 9), id: 'mine' }, row('Eve', 2)];
       await visit();
-      server.logIn(laid({ board: { on: true, id: 'mine', hidden: false, announced: true } }));
+      server.logIn(laid({ board: { on: true, id: 'mine', owner: 'Zoe Q.', hidden: false, announced: true } }));
       await flushPromises();
       await openCard();
       await flip();
@@ -302,6 +303,20 @@ describe('a saved hen', () => {
       expect(wrapper.findAll('.hen-row').map(r => r.find('[aria-label="Filled a carton"]').exists())).toEqual([true, false, false, false, false]);
       expect(wrapper.find('.hen-row.mine').text()).toContain('Reba');
       expect(wrapper.text()).not.toContain('Hide');
+    });
+
+    it('shows people with their hens, and older rows without a person', async () => {
+      boardRows.rows = [
+        { id: 'a', owner: 'Ann B.', hens: [{ name: 'Dolly', breed: 'silkie' }, { name: 'Pearl', breed: 'leghorn' }], eggs: 3, gold: 0 },
+        { id: 'b', name: 'Mabel', breed: 'leghorn', eggs: 1, gold: 0 },
+      ];
+      keep();
+      await visit();
+      await openCard();
+      await flip();
+      const [first, second] = wrapper.findAll('.hen-row');
+      expect(first!.text()).toMatch(/^Ann B\.\s*Dolly, Pearl\s*3/);
+      expect(second!.text()).toMatch(/^Mabel\s*1/);
     });
 
     it('does not rank one or two hens, and can fail politely', async () => {
@@ -328,13 +343,13 @@ describe('a saved hen', () => {
       await flushPromises();
       await openCard();
       await flip();
-      await press('Hide Rude');
+      await press("Hide Rude's P. (Rude)");
       expect(hideHen).toHaveBeenCalledWith('hideHen', { month: '2027-01', id: 'r-Rude' });
     });
 
     it('tells a hidden hen\'s owner the truth', async () => {
       await visit();
-      server.logIn(laid({ board: { on: true, id: 'x', hidden: true, announced: true } }));
+      server.logIn(laid({ board: { on: true, id: 'x', owner: 'Zoe Q.', hidden: true, announced: true } }));
       await flushPromises();
       await openCard();
       await flip();

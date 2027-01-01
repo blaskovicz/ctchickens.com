@@ -13,7 +13,7 @@ const DAY = 24 * HOUR;
 const NOON = Date.UTC(2027, 0, 10, 17); // noon in Connecticut
 
 let ids = 0;
-const at = (now: number, random = () => 0.9): FlockMoment => ({ now, day: connecticutDay(now), random, newId: () => `id-${++ids}` });
+const at = (now: number, random = () => 0.9): FlockMoment => ({ now, day: connecticutDay(now), random, newId: () => `id-${++ids}`, owner: 'Ann B.' });
 const brought = (over: Partial<BroughtHen> = {}): BroughtHen => ({
   id: 'browser-1', name: 'Dolly', breed: 'silkie', adoptedAt: NOON - 3 * DAY,
   eggs: ['cream', 'gold'], eggDays: ['2027-01-07', null], collected: 1, ...over,
@@ -143,7 +143,7 @@ describe('looking after a saved hen', () => {
     const { board, months, ...older } = save();
     expect([board, months]).toBeTruthy();
     const read = readFlock({ ...older, coopSize: 4, hens: { h: { ...older.hens[henId(older as Flock)], hat: 'bonnet' } } })!;
-    expect(read.board).toEqual({ on: false, id: null, hidden: false, announced: false });
+    expect(read.board).toEqual({ on: false, id: null, owner: null, hidden: false, announced: false });
     const fed = play(read, { action: 'care', hen: 'h', need: 'food' }, NOON).flock!;
     expect(fed).toMatchObject({ coopSize: 4, hens: { h: { hat: 'bonnet' } } });
     expect(readFlock(undefined)).toBe(null);
@@ -154,11 +154,27 @@ describe('the leaderboard', () => {
   const join = (flock: Flock, now = NOON) => play(flock, { action: 'joinBoard' }, now);
   const leave = (flock: Flock, now = NOON) => play(flock, { action: 'leaveBoard' }, now).flock!;
 
-  it('shows her name, breed and this month\'s eggs, and never counts the ones she brought', () => {
+  it('shows who she belongs to, her name, breed and this month\'s eggs, and never counts the ones she brought', () => {
     const on = join(tend(save(), NOON, () => 0)).flock!;
-    expect(boardRow(on, '2027-01')).toEqual({ name: 'Dolly', breed: 'silkie', eggs: 1, gold: 1 });
+    expect(boardRow(on, '2027-01')).toEqual({ owner: 'Ann B.', hens: [{ name: 'Dolly', breed: 'silkie' }], eggs: 1, gold: 1 });
     expect(boardRow(on, '2027-02')).toBe(null);
     expect(boardRow(join(save()).flock!, '2027-01')).toBe(null);
+  });
+
+  it('only names someone who joined since it started asking, and forgets them when they leave', () => {
+    const on = join(tend(save(), NOON)).flock!;
+    expect(save().board.owner).toBe(null);
+    expect(leave(on).board.owner).toBe(null);
+    const { owner: _, ...older } = on.board;
+    const old = readFlock({ ...on, board: older })!;
+    expect(boardRow(tend(old, NOON + DAY), '2027-01')).toMatchObject({ owner: null, eggs: 2 });
+  });
+
+  it('lists every hen in the flock, oldest member first', () => {
+    const on = join(tend(save(), NOON)).flock!;
+    const hen = on.hens[henId(on)]!;
+    const two = { ...on, hens: { a: { ...hen, name: 'Reba', joinedAt: NOON + DAY }, ...on.hens } };
+    expect(boardRow(two, '2027-01')!.hens.map(h => h.name)).toEqual(['Dolly', 'Reba']);
   });
 
   it('gives her one ID however often she joins, and a new one if she left', () => {

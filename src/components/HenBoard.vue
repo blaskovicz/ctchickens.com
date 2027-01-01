@@ -22,6 +22,13 @@ const month = monthOf(connecticutDay(timeNow()));
 const monthName = new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
 type Row = BoardRow & { id: string };
+type OldRow = BoardRow & { name: string; breed: string }; // from before rows had people and a list of hens
+const readRow = (id: string, saved: object): Row => {
+  const { owner = null, hens, name, breed, eggs, gold } = saved as Partial<OldRow> & Pick<BoardRow, 'eggs' | 'gold'>;
+  return { id, owner, hens: hens ?? [{ name: name ?? '', breed: breed ?? '' }], eggs, gold };
+};
+const henNames = (row: Row) => row.hens.map(({ name }) => name).join(', ');
+const whose = (row: Row) => (row.owner ? `${row.owner} (${henNames(row)})` : henNames(row));
 const rows = ref<Row[]>([]);
 const reading = ref<'busy' | 'done' | 'failed'>('busy');
 const busy = ref(false);
@@ -38,7 +45,7 @@ const load = async () => {
     const found = await readOnce(query(
       collection(db, 'hen_boards', month, 'hens'), orderBy('eggs', 'desc'), orderBy('gold', 'desc'), limit(SHOWN)
     ));
-    rows.value = found.docs.map(row => ({ id: row.id, ...(row.data() as BoardRow) }));
+    rows.value = found.docs.map(row => readRow(row.id, row.data()));
     reading.value = 'done';
   } catch {
     reading.value = 'failed';
@@ -56,17 +63,17 @@ const change = async (on: boolean) => {
   emit('changed');
 };
 
-// Admins only, for a name that shouldn't be up there. The server checks.
+// Admins only, for a hen's name that shouldn't be up there. The server checks.
 const hide = async (row: Row) => {
-  if (!window.confirm(`Hide ${row.name} from the leaderboard for good?`)) return;
+  if (!window.confirm(`Hide ${whose(row)} from the leaderboard for good?`)) return;
   busy.value = true;
   problem.value = '';
   try {
     const { data } = await httpsCallable<unknown, { hidden: boolean }>(functions, 'hideHen')({ month, id: row.id });
     // She left and joined again since this list was read, which gave her a new row.
-    if (!data.hidden) problem.value = `${row.name} had moved. Check the list again.`;
+    if (!data.hidden) problem.value = `${whose(row)} had moved. Check the list again.`;
   } catch {
-    problem.value = `Couldn't hide ${row.name}.`;
+    problem.value = `Couldn't hide ${whose(row)}.`;
   }
   await load();
   busy.value = false;
@@ -81,29 +88,30 @@ onMounted(() => {
 
 <template>
   <div>
-    <h2 class="h5 fw-bold mb-0">{{ monthName }}'s eggs</h2>
-    <p class="small text-muted mb-3">It starts over on the 1st.</p>
+    <h2 class="h5 fw-bold mb-0">{{ monthName }} Egg Leaders</h2>
+    <p class="small text-muted mb-3">A new contest every month. Only eggs laid after you save your hen count.</p>
 
     <p v-if="reading === 'busy'" class="small text-muted" role="status">Counting eggs...</p>
     <p v-else-if="reading === 'failed'" class="small">The leaderboard wouldn't load. Flip the card and try again.</p>
     <p v-else-if="!rows.length" class="small mb-3">Nobody's on the board yet this month.</p>
     <template v-else>
       <p v-if="rows.length < RANKED_FROM" class="small mb-2">
-        {{ rows.length === 1 ? `${rows[0]!.name} has the yard to herself this month.` : `Just ${rows[0]!.name} and ${rows[1]!.name} so far this month.` }}
+        {{ rows.length === 1 ? `${rows[0]!.hens[0]!.name} has the yard to herself this month.` : `Just ${rows[0]!.hens[0]!.name} and ${rows[1]!.hens[0]!.name} so far this month.` }}
       </p>
       <ol class="hen-rows list-unstyled mb-3">
         <li v-for="(row, i) in rows" :key="row.id" class="hen-row" :class="{ mine: row.id === board?.id }">
           <span v-if="rows.length >= RANKED_FROM" class="hen-place">{{ places[i] }}</span>
-          <span class="hen-face"><HenPicture :breed="row.breed" /></span>
+          <span class="hen-face"><HenPicture :breed="row.hens[0]!.breed" /></span>
           <span class="flex-grow-1 text-break">
-            {{ row.name }}
+            {{ row.owner ?? henNames(row) }}
             <i v-if="row.eggs >= CARTON_SIZE" class="bi bi-award-fill hen-carton-done" role="img" aria-label="Filled a carton" title="Filled a carton"></i>
+            <span v-if="row.owner" class="hen-names">{{ henNames(row) }}</span>
           </span>
           <span class="text-nowrap">
             <span v-if="row.gold" class="hen-gold me-1" role="img" :aria-label="`${row.gold} gold, out of`" :title="`${row.gold} gold`"></span>
             {{ row.eggs }} <span class="visually-hidden">egg{{ row.eggs === 1 ? '' : 's' }}</span>
           </span>
-          <button v-if="isAdmin" type="button" class="btn btn-link btn-sm text-danger p-0" :disabled="busy" :aria-label="`Hide ${row.name}`" @click="hide(row)">Hide</button>
+          <button v-if="isAdmin" type="button" class="btn btn-link btn-sm text-danger p-0" :disabled="busy" :aria-label="`Hide ${whose(row)}`" @click="hide(row)">Hide</button>
         </li>
       </ol>
     </template>
@@ -119,7 +127,7 @@ onMounted(() => {
         <button type="button" class="btn btn-sm btn-outline-secondary w-100" :disabled="busy" @click="change(false)">Take {{ hen.name }} off the board</button>
       </template>
       <template v-else>
-        <p class="small mb-2">Anyone can see her name, breed and eggs. They won't see yours.</p>
+        <p class="small mb-2">Anyone will see your first name and last initial, and {{ hen.name }}'s name, breed and eggs.</p>
         <button type="button" class="btn btn-sm btn-primary w-100" :disabled="busy" @click="change(true)">Put {{ hen.name }} on the board</button>
       </template>
     </template>
@@ -139,6 +147,7 @@ onMounted(() => {
 .hen-row.mine { background: #fef3c7; font-weight: 600; }
 .hen-place { width: 1.3em; text-align: right; color: #6b7280; font-variant-numeric: tabular-nums; }
 .hen-face { width: 26px; flex-shrink: 0; }
+.hen-names { display: block; color: #6b7280; font-size: 0.8rem; font-weight: 400; line-height: 1.2; }
 .hen-carton-done { color: #b45309; }
 .hen-gold {
   display: inline-block;

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { HEN_NAMES } from '../../henNames';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { createStore } from 'vuex';
@@ -91,6 +92,18 @@ describe('PetHen', () => {
     document.elementsFromPoint = () => [under];
     await wait(200);
     expect(wrapper.find('.hen-walker').classes()).toContain('over-control');
+  });
+
+  it('goes by the name in the box if nobody types one', async () => {
+    await visit('/');
+    await wait(20_500);
+    await wrapper.find('.hen-walker').trigger('click');
+    await wait(1_000);
+    const suggested = wrapper.find('#hen-name').attributes('placeholder')!;
+    expect(HEN_NAMES).toContain(suggested);
+    await wrapper.find('#hen-name').setValue('  ');
+    await wrapper.find('form').trigger('submit');
+    expect(wrapper.find('h2').text()).toBe(suggested);
   });
 
   it('can be tapped, named and looked after until she lays', async () => {

@@ -35,7 +35,8 @@ export interface Flock {
   collected: number;
   lastEggDay: string | null;
   months: Record<string, { eggs: number; gold: number }>; // only eggs laid on the account
-  board: { on: boolean; id: string | null; hidden: boolean; announced: boolean };
+  // owner is who the board says she belongs to, like "Ann B.". Only set by joining, which asks first.
+  board: { on: boolean; id: string | null; owner: string | null; hidden: boolean; announced: boolean };
 }
 
 // What the browser sends of its own hen. None of it is trusted.
@@ -73,9 +74,15 @@ export interface Played {
 
 export interface FlockMoment extends Moment {
   newId: () => string;
+  owner: string | null; // from their login, never from the browser. Only needed to join the board
 }
 
-export interface BoardRow { name: string; breed: string; eggs: number; gold: number }
+export interface BoardRow {
+  owner: string | null; // null for anyone who joined before the board showed people
+  hens: { name: string; breed: string }[];
+  eggs: number;
+  gold: number;
+}
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -172,7 +179,7 @@ export const readFlock = (saved: unknown): Flock | null => {
     collected: s.collected ?? 0,
     lastEggDay: s.lastEggDay ?? null,
     months: s.months ?? {},
-    board: { on: false, id: null, hidden: false, announced: false, ...s.board },
+    board: { on: false, id: null, owner: null, hidden: false, announced: false, ...s.board },
   };
 };
 
@@ -211,7 +218,7 @@ const moveIn = (sent: BroughtHen, { now, day, newId }: FlockMoment): Flock => {
     collected: Math.min(eggs.length, Math.max(0, sent.collected - dropped)),
     lastEggDay: null,
     months: {},
-    board: { on: false, id: null, hidden: false, announced: false },
+    board: { on: false, id: null, owner: null, hidden: false, announced: false },
   };
 };
 
@@ -229,7 +236,7 @@ export const careCounts = (flock: Flock, henId: string, need: Need, now: number)
   need !== 'love' || (owns(flock.hens, henId) && pettingCounts(flock, flock.hens[henId]!, now, connecticutDay(now)));
 
 export const playFlock = (flock: Flock | null, sent: FlockAction, moment: FlockMoment): Played => {
-  const { now, day, random, newId } = moment;
+  const { now, day, random, newId, owner } = moment;
   const answer = (next: Flock | null, events: FlockEvent[] = []): Played => ({
     flock: next && next !== flock ? { ...next, rev: next.rev + 1 } : next, events, refused: null, readyIn: 0,
   });
@@ -267,28 +274,30 @@ export const playFlock = (flock: Flock | null, sent: FlockAction, moment: FlockM
     case 'joinBoard': {
       if (flock.board.on) return answer(flock);
       const first = !flock.board.announced;
-      return answer({ ...flock, board: { ...flock.board, on: true, id: newId(), announced: true } }, [{ type: 'joined', first }]);
+      return answer({ ...flock, board: { ...flock.board, on: true, id: newId(), owner, announced: true } }, [{ type: 'joined', first }]);
     }
     case 'leaveBoard':
-      return answer(flock.board.on ? { ...flock, board: { ...flock.board, on: false, id: null } } : flock);
+      return answer(flock.board.on ? { ...flock, board: { ...flock.board, on: false, id: null, owner: null } } : flock);
   }
 };
 
 // --- The leaderboard ---
 
-// The hen her owner sees, and the one on the board. There is only one for now.
-export const mainHen = (flock: Flock): [string, FlockHen] | null =>
-  Object.entries(flock.hens).sort(([, a], [, b]) => a.joinedAt - b.joinedAt)[0] ?? null;
+// Oldest member of the flock first. There is only one for now.
+const hensInOrder = (flock: Flock) => Object.entries(flock.hens).sort(([, a], [, b]) => a.joinedAt - b.joinedAt);
+
+// The hen her owner sees.
+export const mainHen = (flock: Flock): [string, FlockHen] | null => hensInOrder(flock)[0] ?? null;
 
 export const boardRow = (flock: Flock, month: string): BoardRow | null => {
-  const hen = mainHen(flock);
+  const hens = hensInOrder(flock).map(([, { name, breed }]) => ({ name, breed }));
   const tally = flock.months[month];
-  if (!flock.board.on || flock.board.hidden || !hen || !tally?.eggs) return null;
-  return { name: hen[1].name, breed: hen[1].breed, ...tally };
+  if (!flock.board.on || flock.board.hidden || !hens.length || !tally?.eggs) return null;
+  return { owner: flock.board.owner, hens, ...tally };
 };
 
-// What has to change on the board to match. A hen has one row a month, under an ID that is new each
-// time she joins, so leaving or being hidden has to clear every month she was in.
+// What has to change on the board to match. A flock has one row a month, under an ID that is new each
+// time it joins, so leaving or being hidden has to clear every month it was in.
 export const boardChanges = (before: Flock | null, after: Flock, month: string) => {
   const was = before?.board.id ?? null;
   const gone = was !== null && (was !== after.board.id || !after.board.on || after.board.hidden);

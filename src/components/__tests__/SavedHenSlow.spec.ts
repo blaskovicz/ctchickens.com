@@ -61,7 +61,7 @@ const mine = (uid = 'ann') => cloud.flocks[uid] as Flock;
 const theHen = (uid = 'ann') => Object.values(mine(uid).hens)[0]!;
 // A hen saved earlier, last looked after `hoursAgo` by the server's clock.
 const saved = (hoursAgo: number, uid = 'ann') => {
-  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => `h${++ids}` };
+  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => `h${++ids}`, owner: null };
   const flock = playFlock(null, { action: 'save', hen: { id: 'elsewhere', name: 'Reba', breed: 'leghorn', adoptedAt: NOON, eggs: [], eggDays: [], collected: 0 } }, at).flock!;
   const cared = NOON + cloud.ahead - hoursAgo * HOUR;
   Object.values(flock.hens)[0]!.caredAt = { food: cared, water: cared, love: cared };
@@ -98,7 +98,7 @@ describe('a saved hen on a bad connection', () => {
       const uid = cloud.uid!;
       if (cloud.refuseWith) return { flock: cloud.flocks[uid], events: [], refused: cloud.refuseWith, readyIn: 0, now };
       const played = playFlock((cloud.flocks[uid] as Flock) ?? null, readAction(JSON.parse(JSON.stringify(sent))), {
-        now, day: connecticutDay(now), random: () => 0.9, newId: () => `h${++ids}`,
+        now, day: connecticutDay(now), random: () => 0.9, newId: () => `h${++ids}`, owner: null,
       });
       cloud.flocks[uid] = played.flock ?? undefined;
       return { ...played, now };
