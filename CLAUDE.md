@@ -86,6 +86,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 - `onDraftClassifiedCreated` — emails admin + submitter when a classified is submitted
 - `onDraftClassifiedReviewAction` — publishes or rejects a classified; emails owner
 - `onClassifiedAction` — handles `renew` and `discard` actions on classifieds
+- `onInquiryMessageWritten` — copies the latest message's sender and read status onto its thread (`lastSenderUid`, `lastMessageRead`, `lastMessageAt`), so the chat list can show Sent/Read
 
 **Scheduled jobs:**
 - `sweepExpiredClassifieds` — daily: expires overdue listings, sends 7-day warnings, cleans up old Storage images
