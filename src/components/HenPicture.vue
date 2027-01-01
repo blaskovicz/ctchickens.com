@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue';
 import { breedOf, type BreedId } from '../henBreeds';
 
-export type HenAct = 'idle' | 'walk' | 'peck' | 'flap' | 'look' | 'scratch' | 'ruffle' | 'eat' | 'drink';
+export type HenAct = 'idle' | 'walk' | 'peck' | 'flap' | 'look' | 'scratch' | 'ruffle' | 'eat' | 'drink' | 'sleep' | 'peek';
 
 const props = withDefaults(defineProps<{
   breed: BreedId;
@@ -10,6 +10,8 @@ const props = withDefaults(defineProps<{
 }>(), { doing: 'idle' });
 
 const look = computed(() => breedOf(props.breed));
+// A closed eye is only a line, so it has to show up on the darkest breeds too.
+const eyelid = computed(() => (props.breed === 'olive-egger' ? '#fde68a' : '#1c1917'));
 const hasBowl = computed(() => props.doing === 'eat' || props.doing === 'drink');
 const bars = useId();
 
@@ -54,8 +56,11 @@ const FLUFFY_TAIL = 'M22 58C4 56 2 40 10 34C8 24 20 18 27 25C36 22 46 34 48 48Z'
       <path fill="#f59e0b" d="M101 26L114 31L101 35Z" />
       <ellipse v-if="look.bearded" cx="96" cy="38" rx="8" ry="6.5" :fill="look.breast" />
       <ellipse v-else cx="100" cy="40" rx="3.5" ry="5.5" :fill="look.crested ? '#5b7fa6' : '#dc2626'" />
-      <circle cx="93" cy="27" r="3" fill="#1c1917" />
-      <circle cx="94" cy="26" r="1" fill="#fff" />
+      <path v-if="doing === 'sleep'" d="M89.5 27C91 30 95 30 96.5 27" fill="none" :stroke="eyelid" stroke-width="2" stroke-linecap="round" />
+      <template v-else>
+        <circle cx="93" cy="27" r="3" fill="#1c1917" />
+        <circle cx="94" cy="26" r="1" fill="#fff" />
+      </template>
       <path
         v-if="look.crested" :fill="look.breast" :stroke="look.outline"
         d="M80 24C72 21 73 11 80 11C80 3 91 0 95 6C103 3 109 11 104 17C106 22 99 25 96 21C92 26 85 27 80 24Z"
@@ -84,6 +89,10 @@ const FLUFFY_TAIL = 'M22 58C4 56 2 40 10 34C8 24 20 18 27 25C36 22 46 34 48 48Z'
 .hen-scratch .dirt circle { animation: fling 0.45s ease-out infinite; }
 .hen-scratch .dirt circle:nth-child(2) { animation-delay: 0.1s; }
 .hen-scratch .dirt circle:nth-child(3) { animation-delay: 0.2s; }
+/* Settled down over her feet, the way hens perch. */
+.hen-sleep .torso, .hen-peek .torso { transform: translateY(14px) rotate(4deg); }
+.hen-sleep .torso { animation: snooze 3.6s ease-in-out infinite; }
+.hen-peek .torso { animation: peek 1.8s ease-in-out; }
 .hen-eat .torso { animation: eat 3s ease-in-out; }
 .hen-drink .torso { animation: drink 3s ease-in-out; }
 .bowl { animation: serve 3s ease-out both; }
@@ -101,6 +110,11 @@ const FLUFFY_TAIL = 'M22 58C4 56 2 40 10 34C8 24 20 18 27 25C36 22 46 34 48 48Z'
 @keyframes lean { 0%, 100% { transform: none; } 15%, 85% { transform: rotate(14deg); } }
 @keyframes scratch { 0%, 100% { transform: rotate(-22deg); } 45% { transform: rotate(34deg); } }
 @keyframes fling { from { transform: none; opacity: 1; } to { transform: translate(-34px, -16px); opacity: 0; } }
+@keyframes snooze { 50% { transform: translateY(13px) rotate(5deg) scale(1.03, 1.05); } }
+@keyframes peek {
+  0%, 100% { transform: translateY(14px) rotate(4deg); }
+  20%, 70% { transform: translateY(10px) rotate(-6deg); }
+}
 @keyframes eat {
   0%, 10%, 92%, 100% { transform: none; }
   20%, 34%, 48%, 62%, 76% { transform: rotate(54deg); }

@@ -8,7 +8,7 @@ import { HEN_KEY, isHenPage } from '../composables/useLazyHen';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
-  currentCarton, inCarton, inGrass, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
+  currentCarton, inCarton, inGrass, isContent, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
   type Need,
 } from '../composables/usePetHen';
 
@@ -232,10 +232,37 @@ const cartonLabel = computed(() => {
 const percent = (need: Need) => (hen.value ? Math.round(needLevel(hen.value, need, now.value) * 100) : 0);
 
 // While her card is open she does something every few seconds, then stands around in between.
-const OWN_IDEAS: HenAct[] = ['look', 'scratch', 'peck', 'ruffle', 'flap'];
+// Mostly foraging.
+const OWN_IDEAS: HenAct[] = ['scratch', 'scratch', 'peck', 'peck', 'look', 'ruffle', 'flap'];
+const FINDS = [
+  "found a bug. It's gone now.", 'found a worm and told no one.', 'dug a hole. For reasons.',
+  'found a shiny rock. She ate it.', 'lost an argument with a moth.', 'found the good dirt.',
+];
+const FINDS_SOMETHING = 0.3; // of the times she scratches or pecks
 const ACT_LASTS = 1_800;
 const MEAL_LASTS = 3_000; // matches the animations in HenPicture
 let lastIdea: HenAct = 'idle';
+
+// On the roost it's night: she sleeps until bothered, then goes back to it.
+const roosting = computed(() => hen.value !== null && shooed.value);
+const perched = computed(() => roosting.value && act.value !== 'eat' && act.value !== 'drink');
+const notice = () => doSomething(roosting.value ? 'peek' : 'look');
+
+// What just happened, then what she needs, then what she's up to.
+const find = ref('');
+const status = computed(() => {
+  if (!hen.value) return '';
+  if (news.value) return news.value;
+  if (grass.value.length) return "There's an egg in the grass for you.";
+  if (!isContent(hen.value, now.value)) return moodOf(hen.value, now.value);
+  if (roosting.value) return `${hen.value.name} is asleep. Mostly.`;
+  return `${hen.value.name} ${find.value || 'is out looking for bugs.'}`;
+});
+let newsTimer: ReturnType<typeof setTimeout> | undefined;
+watch(news, () => {
+  clearTimeout(newsTimer);
+  if (news.value) newsTimer = setTimeout(() => { news.value = ''; }, 8_000);
+});
 
 const doSomething = (what: HenAct, next: () => void = standAround) => {
   clearTimeout(actTimer);
@@ -246,12 +273,16 @@ const doSomething = (what: HenAct, next: () => void = standAround) => {
 const ownIdea = () => {
   const ideas = OWN_IDEAS.filter(idea => idea !== lastIdea);
   lastIdea = ideas[Math.floor(Math.random() * ideas.length)]!;
+  if ((lastIdea === 'scratch' || lastIdea === 'peck') && Math.random() < FINDS_SOMETHING) {
+    const finds = FINDS.filter(line => line !== find.value);
+    find.value = finds[Math.floor(Math.random() * finds.length)]!;
+  }
   doSomething(lastIdea);
 };
 const standAround = () => {
   clearTimeout(actTimer);
-  act.value = 'idle';
-  if (cardOpen.value && !prefersStillness()) actTimer = setTimeout(ownIdea, 1_500 + Math.random() * 2_500);
+  act.value = roosting.value ? 'sleep' : 'idle';
+  if (cardOpen.value && !roosting.value && !prefersStillness()) actTimer = setTimeout(ownIdea, 1_500 + Math.random() * 2_500);
 };
 
 const keepHer = () => {
@@ -270,6 +301,10 @@ const PET_REMARKS = [
   'A little to the left.', 'She fluffs up to twice her size.', 'She pretends not to like it.',
   'You found the good spot behind the comb.',
 ];
+const SLEEPY_REMARKS = [
+  'She opens one eye. Oh. You.', 'She grumbles and tucks back in.', 'A very quiet "bok".',
+  'She leans on you, asleep.', 'Shhh.',
+];
 const PETS_IN_A_ROW = 8;
 const A_BREAK = 4_000;
 let pets = 0;
@@ -281,15 +316,15 @@ const reactToPetting = () => {
   lastPet = Date.now();
   if (pets >= PETS_IN_A_ROW) {
     pets = 0;
-    news.value = 'BAWK! Too much! ...okay, keep going.';
+    news.value = roosting.value ? 'BAWK! It is BEDTIME!' : 'BAWK! Too much! ...okay, keep going.';
     cluck();
     doSomething('flap');
     return;
   }
   hearts.value++;
-  const remarks = PET_REMARKS.filter(remark => remark !== news.value);
+  const remarks = (roosting.value ? SLEEPY_REMARKS : PET_REMARKS).filter(remark => remark !== news.value);
   news.value = remarks[Math.floor(Math.random() * remarks.length)]!;
-  doSomething('ruffle');
+  doSomething(roosting.value ? 'peek' : 'ruffle');
 };
 
 const wait = (need: Need) => (hen.value ? readyIn(hen.value, need, now.value) : 0);
@@ -298,8 +333,8 @@ const lookAfter = (need: Need) => {
   refresh();
   now.value = Date.now();
   if (wait(need) > 0) {
-    news.value = CARE[need].enough ?? '';
-    doSomething('look');
+    news.value = roosting.value ? "She's asleep, and she's had plenty." : CARE[need].enough ?? '';
+    notice();
     return;
   }
   const egg = care(need);
@@ -336,9 +371,11 @@ const GOLD_REMARKS = [
   'Solid gold? Gold-ish. Do not bite it.', 'You can see your face in it.', 'She would like some credit for this one.',
 ];
 const poke = (egg: EggColor, event: MouseEvent) => {
-  const remarks = (egg === 'gold' ? GOLD_REMARKS : EGG_REMARKS).filter(remark => remark !== news.value);
+  // Nothing about what she's doing while she's asleep.
+  const remarks = (egg === 'gold' ? GOLD_REMARKS : EGG_REMARKS)
+    .filter(remark => remark !== news.value && !(roosting.value && /\bshe\b/i.test(remark)));
   news.value = remarks[Math.floor(Math.random() * remarks.length)]!;
-  doSomething('look');
+  notice();
   if (prefersStillness()) return;
   (event.currentTarget as HTMLElement).firstElementChild?.animate?.(
     [0, -22, 18, -12, 8, 0].map(turn => ({ transform: `rotate(${turn}deg)` })),
@@ -358,20 +395,27 @@ const toggleWandering = () => {
     setShooed(true);
     trackEvent('hen_shooed');
     news.value = "She's on the roost until you let her out. Visit her at the top of the page.";
+    doSomething('flap');
     return;
   }
   setShooed(false);
   news.value = 'Ready when you are. Close this and out she goes!';
+  doSomething('flap');
 };
 
 watch(cardOpen, async (open) => {
   clearInterval(clock);
   if (open) {
+    // Opened from the top bar while she's out walking: call her in.
+    const from = strolling.value ? walker.value?.getBoundingClientRect() : undefined;
+    const mirrored = leftward.value;
     endStroll();
     if (flyer.value?.leaving) cancelFlight();
     news.value = '';
     now.value = Date.now();
+    if (from) flyIn(from, mirrored);
     hearts.value = 0;
+    find.value = '';
     standAround();
     clock = setInterval(() => { now.value = Date.now(); }, 60_000);
     returnFocusTo = document.activeElement as HTMLElement | null;
@@ -408,6 +452,7 @@ onUnmounted(() => {
   cancelFlight();
   clearTimeout(appearTimer);
   clearTimeout(actTimer);
+  clearTimeout(newsTimer);
   clearInterval(clock);
 });
 </script>
@@ -416,10 +461,10 @@ onUnmounted(() => {
   <div class="d-print-none">
     <Teleport v-if="navSpot && hen && onHenPage" :to="navSpot">
       <button
-        type="button" class="hen-nav me-2 me-lg-0 ms-lg-2"
+        type="button" class="hen-nav me-2 me-lg-0 ms-lg-2" :class="{ night: roosting }"
         :aria-label="`Visit ${hen.name}`" :title="`Visit ${hen.name}`" @click="openCard"
       >
-        <HenPicture :breed="hen.breed" />
+        <HenPicture :breed="hen.breed" :doing="roosting ? 'sleep' : 'idle'" />
       </button>
     </Teleport>
     <Teleport v-if="footerSpot && !hen && onHenPage" :to="footerSpot">
@@ -457,11 +502,14 @@ onUnmounted(() => {
         tabindex="-1"
         @keydown.esc="cardOpen = false"
       >
-        <button type="button" class="btn-close hen-close" aria-label="Close" @click="cardOpen = false"></button>
+        <button type="button" class="btn-close hen-close" :class="{ 'btn-close-white': roosting }" aria-label="Close" @click="cardOpen = false"></button>
 
-        <div class="hen-yard">
+        <div class="hen-yard" :class="{ night: roosting }">
+          <i class="hen-moon bi bi-moon-fill" aria-hidden="true"></i>
+          <span class="hen-perch"></span>
+          <span v-if="act === 'sleep'" class="hen-zs" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
           <i v-if="hearts" :key="hearts" class="hen-heart bi bi-heart-fill" aria-hidden="true"></i>
-          <div ref="portrait" class="hen-portrait" :class="{ away: flyer }" @click="hen ? lookAfter('love') : ownIdea()"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
+          <div ref="portrait" class="hen-portrait" :class="{ away: flyer, perched }" @click="hen ? lookAfter('love') : ownIdea()"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
           <button
             v-if="grass.length" :key="grass.length" type="button" class="hen-laid"
             :aria-label="`Collect the ${grass[0]} egg`" @click="pickUp"
@@ -493,7 +541,7 @@ onUnmounted(() => {
         <div v-else class="p-3">
           <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
           <p class="small text-muted mb-2">{{ breed.name }}</p>
-          <p class="hen-news small mb-3" aria-live="polite">{{ news || (grass.length ? `There's an egg in the grass for you.` : moodOf(hen, now)) }}</p>
+          <p class="hen-news small mb-3" aria-live="polite">{{ status }}</p>
 
           <div class="hen-needs mb-3">
             <div v-for="need in NEEDS" :key="need">
@@ -551,6 +599,7 @@ onUnmounted(() => {
   border-radius: 50%;
   background: #dbeafe;
 }
+.hen-nav.night { background: #1e2a52; }
 .hen-nav:hover { border-color: var(--primary-color); }
 /* Just wide enough for the full menu: take as little of it as possible. */
 @media (min-width: 992px) and (max-width: 1199.98px) {
@@ -642,7 +691,62 @@ onUnmounted(() => {
   padding-top: 26px;
   background: linear-gradient(#dbeafe 0 80%, #86b05a 80%);
 }
-.hen-portrait { cursor: pointer; width: 104px; margin-bottom: 6px; }
+/* Night is a layer that fades in over the day. */
+.hen-yard::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 78% 22%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 66% 48%, #cbd5e1 0 1px, transparent 2px),
+    radial-gradient(circle at 30% 14%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 8% 56%, #cbd5e1 0 1px, transparent 2px),
+    linear-gradient(#16213f 0 80%, #2b4231 80%);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.hen-yard.night::before { opacity: 1; }
+.hen-moon {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  color: #fde68a;
+  font-size: 1.3rem;
+  line-height: 1;
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 0.9s ease, transform 0.9s ease;
+}
+.hen-perch {
+  position: absolute;
+  bottom: 21px;
+  left: 18%;
+  right: 18%;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(#9a6b3f, #6b4423);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.night .hen-moon, .night .hen-perch { opacity: 1; transform: none; }
+.hen-zs i {
+  position: absolute;
+  top: 40px;
+  left: calc(50% + 52px);
+  color: #e2e8f0;
+  font-weight: 700;
+  opacity: 0;
+  animation: doze 3.6s ease-out infinite;
+}
+.hen-zs i:nth-child(2) { animation-delay: 1.2s; }
+.hen-zs i:nth-child(3) { animation-delay: 2.4s; }
+@keyframes doze {
+  0% { transform: none; opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { transform: translate(16px, -32px) scale(1.5); opacity: 0; }
+}
+.hen-portrait { position: relative; cursor: pointer; width: 104px; margin-bottom: 6px; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.hen-portrait.perched { transform: translateY(-18px); }
 
 .hen-news { min-height: 1.5em; font-weight: 600; }
 .hen-needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -716,6 +820,9 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .hen-egg, .hen-laid { animation: none; }
   .hen-heart { display: none; }
+  .hen-zs i { animation: none; }
+  .hen-zs i:first-child { opacity: 0.9; }
+  .hen-yard::before, .hen-moon, .hen-perch, .hen-portrait { transition: none; }
   .hen-card-enter-active, .hen-card-leave-active, .hen-meter span { transition: none; }
 }
 </style>

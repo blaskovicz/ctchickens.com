@@ -77,6 +77,8 @@ export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.rand
 export const inCarton = (hen: Hen) => hen.eggs.slice(0, hen.collected);
 export const inGrass = (hen: Hen) => hen.eggs.slice(hen.collected);
 
+export const isContent = (hen: Hen, now = Date.now()) => NEEDS.every(need => needLevel(hen, need, now) >= CONTENT);
+
 const WANTS: Record<Need, [string, string]> = {
   food: ['could eat.', 'is pecking at your shoelaces.'],
   water: ['is eyeing the water dish.', 'is standing in her empty water dish.'],

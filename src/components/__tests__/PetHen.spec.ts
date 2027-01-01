@@ -225,8 +225,8 @@ describe('PetHen', () => {
   });
 
   describe('once she has been kept', () => {
-    const keep = (shooed: boolean) => {
-      const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: [], lastEggDay: null };
+    const keep = (shooed: boolean, at = 0) => {
+      const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: at, water: at, love: at }, eggs: [], lastEggDay: new Date().toDateString() };
       localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed }));
     };
     const openCard = async () => {
@@ -263,6 +263,50 @@ describe('PetHen', () => {
       await wait(1_000);
       expect(walking()).toBe(false);
       expect(wrapper.find('.hen-card').exists()).toBe(true);
+    });
+
+    const doing = () => wrapper.find('.hen-portrait .hen').classes().find(c => c.startsWith('hen-'));
+    const status = () => wrapper.find('.hen-news').text();
+
+    it('sleeps on the roost, and goes back to sleep after being bothered', async () => {
+      keep(true, Date.now());
+      await visit('/');
+      await openCard();
+      expect([doing(), status()]).toEqual(['hen-sleep', 'Dolly is asleep. Mostly.']);
+      await wait(60_000);
+      expect(doing()).toBe('hen-sleep');
+      await button('Pet').trigger('click');
+      expect(doing()).toBe('hen-peek');
+      await wait(10_000);
+      expect([doing(), status()]).toEqual(['hen-sleep', 'Dolly is asleep. Mostly.']);
+    });
+
+    it('gets down from the roost to eat, and says when she is hungry', async () => {
+      keep(true);
+      await visit('/');
+      await openCard();
+      expect(status()).toBe('Dolly is pecking at your shoelaces.');
+      const perched = () => wrapper.find('.hen-portrait').classes().includes('perched');
+      expect(perched()).toBe(true);
+      await button('Feed').trigger('click');
+      expect([doing(), perched()]).toEqual(['hen-eat', false]);
+      await wait(3_100);
+      expect([doing(), perched()]).toEqual(['hen-sleep', true]);
+    });
+
+    it('forages by day, and turns things up', async () => {
+      keep(false, Date.now());
+      await visit('/');
+      await openCard();
+      expect(status()).toBe('Dolly is out looking for bugs.');
+      const seen = new Set<string>();
+      for (let i = 0; i < 120; i++) { await wait(1_000); seen.add(status()); }
+      expect(seen.size).toBeGreaterThan(2);
+      expect(wrapper.find('.hen-yard').classes()).not.toContain('night');
+      await button('Time to roost for the night').trigger('click');
+      expect(wrapper.find('.hen-yard').classes()).toContain('night');
+      await wait(2_000);
+      expect(doing()).toBe('hen-sleep');
     });
 
     it('heads out when let off the roost', async () => {
