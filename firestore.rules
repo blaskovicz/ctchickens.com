@@ -301,6 +301,11 @@ service cloud.firestore {
       allow read, list: if isSignedIn() && isUserAdmin(request.auth.uid);
     }
 
+    // Required for the admin Activity page, which lists ad renewals across all classifieds
+    match /{path=**}/actions/{actionId} {
+      allow read: if isSignedIn() && isUserAdmin(request.auth.uid);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

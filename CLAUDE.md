@@ -123,6 +123,7 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 /admin/inbox           → AdminInboxView
 /admin/email           → AdminEmailView
 /admin/memberships     → AdminMembershipsView
+/admin/activity        → AdminActivityView (read-only; built from existing records in src/activity.ts)
 /profile               → UserProfileView
 /verify-email          → VerifyEmailView (HMAC token from email link)
 /resources             → ResourcesView

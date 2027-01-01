@@ -58,6 +58,7 @@ describe('BreederEditView publishing', () => {
   it("sends no account fields this tab didn't change, so an old tab can't undo them", async () => {
     state.live = true;
     expect(await publish()).toEqual({ status: 'published', updatedAt: 'now' });
+    expect(setDoc.mock.calls[0]![1].draft_meta).not.toHaveProperty('first_publish');
   });
 
   it('sends a founder number that was changed here', async () => {
@@ -68,5 +69,6 @@ describe('BreederEditView publishing', () => {
   it('creates a new listing with its owner, unverified', async () => {
     state.live = false;
     expect(await publish()).toEqual({ ownerUid: 'u1', isVerified: false, foundingMember: null, status: 'published', updatedAt: 'now' });
+    expect(setDoc.mock.calls[0]![1].draft_meta.first_publish).toBe(true);
   });
 });

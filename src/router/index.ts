@@ -118,6 +118,12 @@ const router = createRouter({
       component: () => import('../views/AdminMembershipsView.vue')
     },
     {
+      path: '/admin/activity',
+      name: 'admin-activity',
+      meta: { title: 'Activity' },
+      component: () => import('../views/AdminActivityView.vue')
+    },
+    {
       path: '/profile',
       name: 'user-profile',
       meta: { title: 'My Profile' },
