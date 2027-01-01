@@ -51,6 +51,12 @@ const canHavePhoto = computed(() => show.value !== 'payment' && show.value !== '
 const onePerPerson = checkFilter('one');
 // Not in the address: Google Analytics records addresses, and this is usually someone's name.
 const search = ref('');
+
+const isFiltered = computed(() => !!search.value || Object.keys(route.query).length > 0);
+const resetFilters = () => {
+  search.value = '';
+  router.replace({ query: {} });
+};
 const expandedDays = ref(new Set<string>());
 
 const activity = ref<Activity | null>(null);
@@ -167,6 +173,9 @@ const toggle = (day: string) => {
       <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
         <BFormCheckbox v-if="canHavePhoto" id="a-photo" v-model="photoOnly">Has a photo</BFormCheckbox>
         <BFormCheckbox id="a-one" v-model="onePerPerson">One row per person</BFormCheckbox>
+        <BButton v-if="isFiltered" size="sm" variant="link" class="p-0 text-decoration-none" @click="resetFilters">
+          <i class="bi bi-x-circle"></i> Reset filters
+        </BButton>
         <span v-if="activity" class="small text-muted ms-auto" aria-live="polite" data-test="count">{{ countLabel }}</span>
       </div>
 

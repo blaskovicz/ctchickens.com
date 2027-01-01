@@ -150,6 +150,24 @@ describe('AdminActivityView', () => {
     expect(loadActivity).toHaveBeenCalledTimes(1);
   });
 
+  it('resets every filter, including the search, and only offers to when one is set', async () => {
+    const reset = () => w.findAll('button').find(b => b.text() === 'Reset filters');
+    const w = await mountView();
+    const defaults = loadActivity.mock.calls[0];
+    expect(reset()).toBeUndefined();
+    await w.find('#a-search').setValue('dana');
+    expect(reset()).toBeDefined();
+    await w.vm.$router.push('/admin/activity?show=ad-posted&from=2027-01-01&to=2027-01-31&photo=1&one=1');
+    await flushPromises();
+    await reset()!.trigger('click');
+    await flushPromises();
+    expect(w.vm.$route.fullPath).toBe('/admin/activity');
+    expect((w.find('#a-search').element as HTMLInputElement).value).toBe('');
+    expect(loadActivity).toHaveBeenLastCalledWith(...defaults!);
+    expect(people(w)).toHaveLength(6);
+    expect(reset()).toBeUndefined();
+  });
+
   it('goes back to everything when the menu link clears the filters', async () => {
     const w = await mountView(true, '/admin/activity?show=ad-rejected');
     expect(people(w)).toEqual(['Cal']);
