@@ -181,8 +181,12 @@ describe('a saved hen', () => {
     await flushPromises();
     await openCard();
     server.takes = 2_000;
+    const food = () => wrapper.find('[role="meter"][aria-label="Food"]').attributes('aria-valuenow');
+    const before = food();
+    expect(Number(before)).toBeLessThan(100);
     await press('Feed, ready in 5h');
     expect(news()).toBe('Reba is thinking about it.');
+    expect(food()).toBe(before);
     await wait(2_100);
     expect(news()).toContain("She's stuffed");
   });
@@ -333,11 +337,22 @@ describe('a saved hen', () => {
     await flushPromises();
     await openCard();
     expect(wrapper.findAll('.hen-held')).toHaveLength(1);
-    expect(await about(0)).toBe("Blue egg, laid Wednesday, January 13, 2027. It counts toward January's leaderboard.");
+    expect(await about(0)).toBe("Blue egg, laid Wednesday, January 13, 2027. It will count if you put her on the January leaderboard.");
     server.logIn(savedFlock('Reba', { eggs: eggs.slice(0, 2), brought: 1, collected: 2 }));
     await flushPromises();
     expect(await about(0)).toContain("before you saved her, so it doesn't count");
-    expect(await about(1)).toContain("counts toward January's");
+    expect(await about(1)).toContain('It will count if you put her on');
+    const board = { on: true, id: 'mine', owner: 'Zoe Q.', hidden: false, announced: true };
+    server.logIn(savedFlock('Reba', { eggs: eggs.slice(0, 2), brought: 1, collected: 2, board }));
+    await flushPromises();
+    expect(await about(1)).toContain('It counts on the January leaderboard.');
+    server.logIn(savedFlock('Reba', { eggs: eggs.slice(0, 2), brought: 1, collected: 2, board: { ...board, hidden: true } }));
+    await flushPromises();
+    expect(await about(1)).toContain("It's in January's egg count.");
+    server.logIn(savedFlock('Reba', { eggs: eggs.slice(0, 2), brought: 1, collected: 2, board }));
+    vi.setSystemTime(Date.UTC(2027, 1, 3, 17));
+    await wait(60_000);
+    expect(await about(1)).toContain("It's in January's egg count.");
   });
 
   describe('on the leaderboard', () => {

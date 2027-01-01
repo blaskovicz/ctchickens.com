@@ -54,7 +54,8 @@ export type FlockAction =
   | { action: 'save'; hen: BroughtHen }
   | { action: 'care'; hen: string; need: Need }
   | { action: 'collect'; collected: number }
-  | { action: 'joinBoard'; showName: true } // from a page that told them their name will show
+  // showName: from a page that told them their name will show. rev: the flock they were looking at.
+  | { action: 'joinBoard'; showName: true; rev?: number }
   | { action: 'leaveBoard' };
 
 export type Refusal = 'no_hen' | 'too_soon';
@@ -154,9 +155,11 @@ export const readAction = (sent: unknown): FlockAction => {
     }
     case 'collect':
       return { action, collected: whole(fields(sent, ['action', 'collected']).collected) };
-    case 'joinBoard':
-      if (fields(sent, ['action', 'showName']).showName !== true) throw new BadRequest('Expected them to agree to show their name.');
-      return { action, showName: true };
+    case 'joinBoard': {
+      const { showName, rev } = fields(sent, ['action', 'showName', 'rev']);
+      if (showName !== true) throw new BadRequest('Expected them to agree to show their name.');
+      return rev === undefined ? { action, showName } : { action, showName, rev: whole(rev) };
+    }
     case 'leaveBoard':
       fields(sent, ['action']);
       return { action };
@@ -275,6 +278,8 @@ export const playFlock = (flock: Flock | null, sent: FlockAction, moment: FlockM
     }
     case 'joinBoard': {
       if (flock.board.on) return answer(flock);
+      // Sent before something else happened, and only landed now. They may have left since.
+      if (sent.rev !== undefined && sent.rev !== flock.rev) return answer(flock);
       const first = !flock.board.announced;
       return answer({ ...flock, board: { ...flock.board, on: true, id: newId(), owner, announced: true } }, [{ type: 'joined', first }]);
     }

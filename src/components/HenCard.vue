@@ -251,6 +251,13 @@ const firstInCarton = computed(() => eggCount.value - carton.value.length);
 const held = ref<number | null>(null);
 const dateText = (day: string, format: Intl.DateTimeFormatOptions) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { ...format, timeZone: 'UTC' });
+// An egg laid on the account. It's only on a leaderboard if she is, and she can't join a past month's.
+const standingOfEgg = (day: string) => {
+  const month = dateText(day, { month: 'long' });
+  const { on, hidden } = flock.value!.board;
+  if (hidden || monthOf(day) !== monthOf(connecticutDay(now.value))) return `It's in ${month}'s egg count.`;
+  return on ? `It counts on the ${month} leaderboard.` : `It will count if you put her on the ${month} leaderboard.`;
+};
 const aboutEgg = (at: number) => {
   const color = hen.value!.eggs[at]!;
   const day = hen.value!.eggDays[at] ?? null;
@@ -258,7 +265,7 @@ const aboutEgg = (at: number) => {
   const laid = day ? `laid ${dateText(day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` : 'laid before we kept track of days';
   const counts = !onAccount.value ? "It's only in this browser, so it doesn't count on the leaderboard."
     : at < flock.value!.brought ? "She laid it before you saved her, so it doesn't count on the leaderboard."
-      : `It counts toward ${day ? `${dateText(day, { month: 'long' })}'s` : 'the'} leaderboard.`;
+      : day ? standingOfEgg(day) : '';
   return { name, laid, counts };
 };
 const heldEgg = computed(() => (held.value !== null && held.value >= firstInCarton.value && held.value < eggCount.value ? aboutEgg(held.value) : null));

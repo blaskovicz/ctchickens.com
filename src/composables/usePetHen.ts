@@ -211,9 +211,11 @@ const picked = ref(0); // eggs picked up that the server hasn't confirmed yet
 // Care the server hasn't answered yet, only so her bars don't wait for it. Nothing is decided by it, and
 // it's gone once there's an answer, whatever that is.
 const tending = ref<Partial<Record<Need, number>>>({});
+let asking = new Set<Need>(); // a new one for each login, so a stuck call doesn't hold up the next person
 watch(status, () => {
   picked.value = 0;
   tending.value = {};
+  asking = new Set();
 });
 const view = (from: Flock, [id, saved]: [string, FlockHen]): Hen => ({
   id,
@@ -262,7 +264,6 @@ export interface CareResult {
   // For a saved hen: what the server made of it. Until then the rest is a good guess.
   later?: Promise<CareResult>;
 }
-const asking = new Set<Need>();
 
 const careOnAccount = (from: Flock, id: string, need: Need): CareResult => {
   const now = timeNow();
@@ -273,12 +274,15 @@ const careOnAccount = (from: Flock, id: string, need: Need): CareResult => {
   // Petting is unlimited, and mostly just for show.
   if (sure && !careCounts(from, id, need, now)) return fine;
   if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: need in tending.value ? 'too_soon' : 'asking' };
-  asking.add(need);
+  const mine = asking;
+  mine.add(need);
   if (!early) tending.value = { ...tending.value, [need]: now };
   const later = account.send({ action: 'care', hen: id, need }).then((answer): CareResult => {
-    asking.delete(need);
-    const { [need]: _, ...others } = tending.value;
-    tending.value = others;
+    mine.delete(need);
+    if (mine === asking) {
+      const { [need]: _, ...others } = tending.value;
+      tending.value = others;
+    }
     if (!answer) {
       // No answer, but it has looked again since. Go by what's there.
       const after = flock.value;

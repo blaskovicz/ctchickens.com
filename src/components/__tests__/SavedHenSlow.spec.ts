@@ -258,6 +258,49 @@ describe('a saved hen on a bad connection', () => {
     expect(wrapper.text()).toContain("didn't go through");
   });
 
+  it('does not put her back on the board when a join lands after they left', async () => {
+    saved(1);
+    Object.assign(mine(), { eggs: [{ color: 'white', day: null, hen: 'x' }], collected: 1 });
+    await visit('ann');
+    await openCard();
+    await wrapper.find('.hen-flip').trigger('click');
+    cloud.callTakes = 60_000;
+    await press('Put Reba on the board');
+    await confirm('Put her on');
+    await wait(16_000);
+    expect(wrapper.text()).toContain("didn't go through");
+    cloud.callTakes = 0;
+    await press('Put Reba on the board');
+    await confirm('Put her on');
+    expect(mine().board.on).toBe(true);
+    await press('Take Reba off the board');
+    await confirm('Take her off');
+    await wait(60_000);
+    expect(cloud.calls).toEqual(['joinBoard', 'joinBoard', 'leaveBoard']);
+    expect(mine().board.on).toBe(false);
+  });
+
+  it('does not let one person\'s stuck call hold up the next', async () => {
+    saved(20, 'ann');
+    saved(20, 'bob');
+    await visit('ann');
+    await openCard();
+    const food = () => wrapper.find('[role="meter"][aria-label="Food"]').attributes('aria-valuenow');
+    const hungry = food();
+    cloud.callTakes = 60_000;
+    await press('Feed');
+    expect(food()).toBe('100');
+    cloud.arrive({ uid: 'bob' });
+    await wait(50);
+    if (!wrapper.find('.hen-card').exists()) await openCard();
+    expect(food()).toBe(hungry);
+    cloud.callTakes = 5_000;
+    await press('Feed');
+    expect([food(), cloud.calls.length]).toEqual(['100', 2]);
+    await wait(5_100);
+    expect(theHen('bob').caredAt.food).toBeGreaterThan(NOON);
+  });
+
   it('notices when another tab has saved her', async () => {
     keep();
     await visit('ann');
