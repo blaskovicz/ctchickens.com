@@ -505,7 +505,7 @@ export const tendFlock = onCall(
       try {
         if (hen) {
           await sendAdminBoardHenEmail(
-            'admin@ctchickens.com', { henName: hen[1].name, breed: breedOf(hen[1].breed).name }, new Resend(resendApiKey.value())
+            'admin@ctchickens.com', { owner: answer.flock!.board.owner ?? 'A member', henName: hen[1].name, breed: breedOf(hen[1].breed).name }, new Resend(resendApiKey.value())
           );
         }
       } catch (err) {
