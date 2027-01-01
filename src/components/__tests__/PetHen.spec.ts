@@ -108,9 +108,15 @@ describe('PetHen', () => {
     }
     expect(wrapper.find('h2').text()).toBe('Dolly');
     expect(wrapper.text()).toContain(breed);
-    expect(wrapper.text()).toContain('5 more eggs to Half-Dozen Hero');
     expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
-    expect(wrapper.findAll('.hen-egg')).toHaveLength(1);
+    expect(wrapper.findAll('.hen-cup .hen-egg')).toHaveLength(0);
+    await wrapper.find('.hen-laid').trigger('click');
+    expect(wrapper.find('.hen-laid').exists()).toBe(false);
+    expect(wrapper.find('.hen-news').text()).toBe("You're now: Egg Finder!");
+    expect(wrapper.text()).toContain('5 more eggs to Half-Dozen Hero');
+    await wrapper.find('.hen-cup button').trigger('click');
+    expect(wrapper.find('.hen-news').text()).not.toContain('Egg Finder');
+    expect(wrapper.findAll('.hen-cup .hen-egg')).toHaveLength(1);
 
     // She's had enough for now.
     const fedAt = () => JSON.parse(localStorage.getItem('pet-hen')!).hen.caredAt.food;
@@ -127,7 +133,7 @@ describe('PetHen', () => {
 
     wrapper.unmount();
     await visit('/');
-    expect(JSON.parse(localStorage.getItem('pet-hen')!).hen).toMatchObject({ name: 'Dolly', eggs: [expect.any(String)] });
+    expect(JSON.parse(localStorage.getItem('pet-hen')!).hen).toMatchObject({ name: 'Dolly', eggs: [expect.any(String)], collected: 1 });
   });
 
   it('stays away for good once shooed', async () => {

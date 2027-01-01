@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
+  careFor, currentCarton, inCarton, inGrass, isHenPage, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
   type Hen,
 } from '../usePetHen';
 import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
@@ -34,6 +34,13 @@ describe('usePetHen', () => {
     const first = cared(newHen('Dolly', 'barred-rock', NOON), NOON).hen;
     expect(cared(first, NOON + 2 * HOUR).eggs).toEqual([null, null, null]);
     expect(cared(first, NOON + 24 * HOUR).eggs).toEqual([null, null, 'brown']);
+  });
+
+  it('leaves eggs in the grass until they are collected', () => {
+    const { hen } = cared(newHen('Dolly', 'silkie', NOON), NOON);
+    expect([inCarton(hen), inGrass(hen)]).toEqual([[], ['cream']]);
+    expect(inCarton({ ...hen, collected: 1 })).toEqual(['cream']);
+    expect(parseSaved(JSON.stringify({ hen: { ...hen, collected: 9 } })).hen!.collected).toBe(1);
   });
 
   it('only takes so much at once', () => {
@@ -75,9 +82,9 @@ describe('usePetHen', () => {
   });
 
   it('keeps a hen saved before breeds, as a Rhode Island Red', () => {
-    const { breed, ...old } = newHen('Dolly', 'silkie', NOON);
-    expect(breed).toBe('silkie');
-    expect(parseSaved(JSON.stringify({ hen: old })).hen).toEqual({ ...old, breed: 'rhode-island-red' });
+    const { name, caredAt, lastEggDay } = newHen('Dolly', 'silkie', NOON);
+    const old = { name, caredAt, lastEggDay, eggs: ['brown', 'gold'] };
+    expect(parseSaved(JSON.stringify({ hen: old })).hen).toEqual({ ...old, breed: 'rhode-island-red', collected: 2 });
   });
 
   it('shows a full carton until the next egg starts a new one', () => {

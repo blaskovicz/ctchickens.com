@@ -3,11 +3,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
-import { breedOf, nextBreed, randomBreed, withArticle } from '../henBreeds';
+import { breedOf, nextBreed, randomBreed, withArticle, type EggColor } from '../henBreeds';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
-  currentCarton, isHenPage, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
+  currentCarton, inCarton, inGrass, isHenPage, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
   type Need,
 } from '../composables/usePetHen';
 
@@ -16,7 +16,7 @@ const TRY_AGAIN_AFTER = 5_000;
 const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: one stroll per visit
 
 const route = useRoute();
-const { hen, shooed, cardOpen, refresh, openCard, adopt, care, setShooed } = usePetHen();
+const { hen, shooed, cardOpen, refresh, openCard, adopt, care, collect, setShooed } = usePetHen();
 const onHenPage = computed(() => isHenPage(route.name));
 
 // Whoever wanders in, until someone keeps her.
@@ -127,8 +127,9 @@ const CARE: Record<Need, { label: string; action: string; icon: string; act: Hen
   love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', act: 'ruffle', thanks: 'She closed her eyes. High praise.', enough: 'That was enough petting. She has things to do.' },
 };
 
-const carton = computed(() => currentCarton(hen.value?.eggs ?? []));
-const eggCount = computed(() => hen.value?.eggs.length ?? 0);
+const carton = computed(() => (hen.value ? currentCarton(inCarton(hen.value)) : []));
+const grass = computed(() => (hen.value ? inGrass(hen.value) : []));
+const eggCount = computed(() => hen.value?.collected ?? 0);
 const cartonLabel = computed(() => {
   const full = Math.floor(eggCount.value / CARTON_SIZE);
   const eggs = `${eggCount.value} egg${eggCount.value === 1 ? '' : 's'}`;
@@ -181,14 +182,44 @@ const lookAfter = (need: Need) => {
   }
   const egg = care(need);
   if (egg) {
-    news.value = egg === 'gold' ? 'She laid a GOLD egg! She seems surprised too.' : `She laid a ${egg} egg!`;
-    trackEvent('hen_egg', { color: egg, total: eggCount.value });
+    news.value = egg === 'gold' ? 'She laid a GOLD egg! Grab it before she notices.' : `She laid a ${egg} egg! Tap it to collect it.`;
+    trackEvent('hen_egg', { color: egg, total: hen.value?.eggs.length });
     cluck();
     doSomething(CARE[need].act, () => doSomething('flap'));
   } else {
     news.value = CARE[need].thanks;
     doSomething(CARE[need].act);
   }
+};
+
+const pickUp = () => {
+  const title = titleFor(eggCount.value);
+  const egg = collect();
+  if (!egg) return;
+  const newTitle = titleFor(eggCount.value);
+  news.value = newTitle !== title
+    ? `You're now: ${newTitle}!`
+    : egg === 'gold' ? 'Gold! Into the carton, very carefully.' : 'Into the carton it goes. Still warm.';
+  // The egg that had focus is gone now.
+  nextTick(() => card.value?.focus({ preventScroll: true }));
+};
+
+const EGG_REMARKS = [
+  'Gently!', 'Still good.', 'You hold it up to the light. Yep, egg.', 'She is watching you do that.',
+  'It rolls. She gasps.', 'A very egg-shaped egg.', 'You put it back exactly how it was. Mostly.',
+];
+const GOLD_REMARKS = [
+  'Solid gold? Gold-ish. Do not bite it.', 'You can see your face in it.', 'She would like some credit for this one.',
+];
+const poke = (egg: EggColor, event: MouseEvent) => {
+  const remarks = (egg === 'gold' ? GOLD_REMARKS : EGG_REMARKS).filter(remark => remark !== news.value);
+  news.value = remarks[Math.floor(Math.random() * remarks.length)]!;
+  doSomething('look');
+  if (prefersStillness()) return;
+  (event.currentTarget as HTMLElement).firstElementChild?.animate?.(
+    [0, -22, 18, -12, 8, 0].map(turn => ({ transform: `rotate(${turn}deg)` })),
+    { duration: 600, easing: 'ease-in-out' },
+  );
 };
 
 const shoo = () => {
@@ -278,6 +309,12 @@ onUnmounted(() => {
 
         <div class="hen-yard">
           <div class="hen-portrait" @click="ownIdea"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
+          <button
+            v-if="grass.length" :key="grass.length" type="button" class="hen-laid"
+            :aria-label="`Collect the ${grass[0]} egg`" @click="pickUp"
+          >
+            <span class="hen-egg" :class="`hen-egg-${grass[0]}`"></span>
+          </button>
         </div>
 
         <form v-if="!hen" class="p-3" @submit.prevent="keepHer">
@@ -303,7 +340,7 @@ onUnmounted(() => {
         <div v-else class="p-3">
           <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
           <p class="small text-muted mb-2">{{ breed.name }}</p>
-          <p class="hen-news small mb-3" aria-live="polite">{{ news || moodOf(hen, now) }}</p>
+          <p class="hen-news small mb-3" aria-live="polite">{{ news || (grass.length ? `There's an egg in the grass for you.` : moodOf(hen, now)) }}</p>
 
           <div class="hen-needs mb-3">
             <div v-for="need in NEEDS" :key="need">
@@ -330,9 +367,14 @@ onUnmounted(() => {
             <strong>{{ titleFor(eggCount) }}</strong>
             <span v-if="nextTitle(eggCount)" class="d-block text-muted">{{ nextTitle(eggCount) }}</span>
           </p>
-          <div class="hen-carton" role="img" :aria-label="`Egg carton: ${cartonLabel}`">
+          <div class="hen-carton" role="group" :aria-label="`Egg carton: ${cartonLabel}`">
             <span v-for="slot in CARTON_SIZE" :key="slot" class="hen-cup">
-              <span v-if="carton[slot - 1]" class="hen-egg" :class="`hen-egg-${carton[slot - 1]}`"></span>
+              <button
+                v-if="carton[slot - 1]" type="button" class="hen-held"
+                :aria-label="`${carton[slot - 1]} egg`" @click="poke(carton[slot - 1]!, $event)"
+              >
+                <span class="hen-egg" :class="`hen-egg-${carton[slot - 1]}`"></span>
+              </button>
             </span>
           </div>
 
@@ -410,6 +452,7 @@ onUnmounted(() => {
 .hen-close { position: absolute; top: 10px; right: 10px; z-index: 1; }
 
 .hen-yard {
+  position: relative;
   display: flex;
   justify-content: center;
   padding-top: 26px;
@@ -441,6 +484,20 @@ onUnmounted(() => {
   border-radius: 50%;
   background: #989184;
 }
+.hen-held, .hen-laid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hen-held { width: 100%; height: 100%; border-radius: 50%; }
+/* Bigger than the egg, to be easy to tap. */
+.hen-laid { position: absolute; left: 38px; bottom: 0; width: 48px; height: 48px; animation: nudge 1.6s ease-in-out 1s infinite; }
+.hen-laid .hen-egg { width: 23px; height: 30px; }
+@keyframes nudge { 0%, 60%, 100% { transform: none; } 70%, 90% { transform: rotate(-9deg); } 80% { transform: rotate(9deg); } }
 .hen-egg {
   width: 62%;
   height: 82%;
@@ -461,7 +518,7 @@ onUnmounted(() => {
 .hen-card-enter-from, .hen-card-leave-to { transform: translateY(24px); opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hen-egg { animation: none; }
+  .hen-egg, .hen-laid { animation: none; }
   .hen-card-enter-active, .hen-card-leave-active, .hen-meter span { transition: none; }
 }
 </style>

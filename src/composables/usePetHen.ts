@@ -9,7 +9,8 @@ export interface Hen {
   name: string;
   breed: BreedId;
   caredAt: Record<Need, number>; // when each need was last topped up, in ms
-  eggs: EggColor[];
+  eggs: EggColor[];  // every egg she's laid, oldest first
+  collected: number; // how many of those are in the carton; the rest are in the grass
   lastEggDay: string | null;
 }
 
@@ -56,6 +57,7 @@ export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => {
     breed,
     caredAt: { food: arrived, water: arrived, love: arrived },
     eggs: [],
+    collected: 0,
     lastEggDay: null,
   };
 };
@@ -74,6 +76,9 @@ export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.rand
   const egg = roll < GOLD_CHANCE ? 'gold' : breedOf(cared.breed).egg;
   return { hen: { ...cared, eggs: [...cared.eggs, egg], lastEggDay: today }, egg };
 };
+
+export const inCarton = (hen: Hen) => hen.eggs.slice(0, hen.collected);
+export const inGrass = (hen: Hen) => hen.eggs.slice(hen.collected);
 
 const WANTS: Record<Need, [string, string]> = {
   food: ['could eat.', 'is pecking at your shoelaces.'],
@@ -123,7 +128,10 @@ export const parseSaved = (json: string | null): { hen: Hen | null; shooed: bool
       && Array.isArray(hen.eggs) && hen.eggs.every((e: EggColor) => COLORS.includes(e));
     // Hens kept before there were breeds were all drawn as Rhode Island Reds.
     const breed = isBreed(hen?.breed) ? hen.breed : DEFAULT_BREED;
-    return { hen: valid ? { ...hen, breed } : null, shooed: saved?.shooed === true };
+    // Eggs used to go straight into the carton.
+    const counted = Number.isInteger(hen?.collected) && hen.collected >= 0 && hen.collected <= hen.eggs?.length;
+    const collected = counted ? hen.collected : hen?.eggs?.length;
+    return { hen: valid ? { ...hen, breed, collected } : null, shooed: saved?.shooed === true };
   } catch {
     return { hen: null, shooed: false };
   }
@@ -173,6 +181,15 @@ export function usePetHen() {
       hen.value = result.hen;
       save();
       return result.egg;
+    },
+    // Picks up the oldest egg in the grass.
+    collect(): EggColor | null {
+      refresh();
+      const egg = hen.value && inGrass(hen.value)[0];
+      if (!hen.value || !egg) return null;
+      hen.value = { ...hen.value, collected: hen.value.collected + 1 };
+      save();
+      return egg;
     },
     setShooed(value: boolean) {
       refresh();
