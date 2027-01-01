@@ -1,4 +1,4 @@
-// Rules Version: 2026-04-23-01
+// Rules Version: 2027-01-01-01
 rules_version = '2';
 
 service cloud.firestore {
@@ -304,6 +304,19 @@ service cloud.firestore {
     // Required for the admin Activity page, which lists ad renewals across all classifieds
     match /{path=**}/actions/{actionId} {
       allow read: if isSignedIn() && isUserAdmin(request.auth.uid);
+    }
+
+    // A member's saved hen. Only the hen functions write it, so nobody can give themselves eggs.
+    match /flocks/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isUserAdmin(request.auth.uid));
+      allow list: if isSignedIn() && isUserAdmin(request.auth.uid);
+      allow write: if false;
+    }
+
+    // Each month's leaderboard: hens whose owners chose to be on it. No user IDs in here.
+    match /hen_boards/{month}/hens/{rowId} {
+      allow read: if true;
+      allow write: if false;
     }
 
     match /{document=**} {

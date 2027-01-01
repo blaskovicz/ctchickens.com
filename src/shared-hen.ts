@@ -26,6 +26,20 @@ export interface Hen {
   lastEggDay: string | null; // YYYY-MM-DD
 }
 
+export const DEFAULT_NAME = 'Henrietta';
+export const MAX_NAME_LENGTH = 20;
+
+// Takes out what can't be seen or would upset the page around it, and never cuts an emoji in half.
+export const cleanName = (name: string): string => {
+  const seen = name.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, '').trim();
+  let short = '';
+  for (const character of seen) {
+    if (short.length + character.length > MAX_NAME_LENGTH) break;
+    short += character;
+  }
+  return short.trim() || DEFAULT_NAME;
+};
+
 // What the rules need from outside. The day is passed in because it isn't the same everywhere.
 export interface Moment {
   now: number; // ms

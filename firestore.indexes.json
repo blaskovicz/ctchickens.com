@@ -97,6 +97,14 @@
         { "fieldPath": "adminReviewStatus", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "hens",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "eggs", "order": "DESCENDING" },
+        { "fieldPath": "gold", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

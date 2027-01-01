@@ -249,6 +249,20 @@ export async function sendAdminDraftReviewEmail(
   });
 }
 
+export async function sendAdminBoardHenEmail(
+  to: string,
+  vars: { henName: string; breed: string },
+  resend: Resend
+): Promise<void> {
+  const subject = `New hen on the leaderboard: ${vars.henName}`;
+  await sendGenericEmail(resend, {
+    from: 'CT Chickens <admin@ctchickens.com>',
+    to,
+    subject,
+    html: renderTemplate('board-hen-admin-body.html', { subject, ...vars }),
+  });
+}
+
 export async function sendClaimApprovedEmail(
   to: string,
   vars: { firstName: string; businessName: string; profileUrl: string; editUrl: string },

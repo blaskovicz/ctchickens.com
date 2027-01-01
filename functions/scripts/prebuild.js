@@ -27,7 +27,12 @@ copyFileWithBanner(
   path.join(__dirname, '../src/shared-hen.ts')
 );
 
-// shared-hen.ts imports this one.
+copyFileWithBanner(
+  path.join(__dirname, '../../src/shared-flock.ts'),
+  path.join(__dirname, '../src/shared-flock.ts')
+);
+
+// Both of those import this one.
 copyFileWithBanner(
   path.join(__dirname, '../../src/henBreeds.ts'),
   path.join(__dirname, '../src/henBreeds.ts')

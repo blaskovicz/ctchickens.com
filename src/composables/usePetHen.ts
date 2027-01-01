@@ -1,13 +1,11 @@
 import { computed, ref } from 'vue';
 import { DEFAULT_BREED, type BreedId } from '../henBreeds';
-import { alignDays, arrivingHungry, careFor, isContent, needLevel, NEEDS, type Cares, type Hen, type Need } from '../shared-hen';
+import { alignDays, arrivingHungry, careFor, cleanName, isContent, needLevel, NEEDS, type Cares, type Hen, type Need } from '../shared-hen';
 import { HEN_KEY } from './useLazyHen';
 
 // The pet hen lives in this browser only. Nothing about her is sent to Firebase. Her rules are in
 // shared-hen.ts. This is where she's kept, and how she's described.
 
-export const DEFAULT_NAME = 'Henrietta';
-export const MAX_NAME_LENGTH = 20;
 export const CARTON_SIZE = 12;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +29,7 @@ export const dayOf = (at: number) => {
 export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => ({
   id: newId(),
   adoptedAt: now,
-  name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
+  name: cleanName(name),
   breed,
   caredAt: arrivingHungry(now),
   eggs: [],

@@ -3,10 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
-import { ageOf, bornAt, isContent, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
+import { ageOf, bornAt, DEFAULT_NAME, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
 import { cluck } from '../composables/useCluck';
 import {
-  CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH,
+  CARTON_SIZE,
   ageText, currentCarton, inCarton, inGrass, moodOf, nextTitle, prefersStillness, shortWait, titleFor, usePetHen,
 } from '../composables/usePetHen';
 
