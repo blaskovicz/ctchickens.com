@@ -33,29 +33,38 @@ const store = useStore();
 const isAdmin = computed<boolean>(() => store.getters.isAdmin);
 
 // The filters live in the address, so a view can be bookmarked or shared.
-const textFilter = (key: string, fallback: string) => computed({
-  get: () => (route.query[key] as string | undefined) ?? fallback,
+const setQuery = (key: string, value?: string) => router.replace({ query: { ...route.query, [key]: value } });
+
+const show = computed({
+  get: () => (route.query.show as string | undefined) ?? '',
+  set: value => setQuery('show', value || undefined),
+});
+const dateFilter = (key: string, fallback: () => string) => computed({
+  get: () => (route.query[key] as string | undefined) ?? fallback(),
   // A cleared date stays in as empty. Dropping it would put the default back mid-typing.
-  set: value => router.replace({ query: { ...route.query, [key]: value || fallback ? value : undefined } }),
+  set: value => setQuery(key, value),
 });
-const checkFilter = (key: string) => computed({
-  get: () => route.query[key] === '1',
-  set: on => router.replace({ query: { ...route.query, [key]: on ? '1' : undefined } }),
+// Brought up to date on every load, in case the page stays open past midnight
+const today = ref(todayInConnecticut());
+const from = dateFilter('from', () => addDays(today.value, -30));
+const to = dateFilter('to', () => today.value);
+
+// Off, whatever the address says, where it would only hide everything.
+const checkFilter = (key: string, applies: () => boolean) => computed({
+  get: () => applies() && route.query[key] === '1',
+  set: on => setQuery(key, on ? '1' : undefined),
 });
-const today = todayInConnecticut();
-const show = textFilter('show', '');
-const from = textFilter('from', addDays(today, -30));
-const to = textFilter('to', today);
-const photoOnly = checkFilter('photo');
 // Messages are counted by day, so they have no photo and don't belong to one person.
 const onlyMessages = computed(() => show.value === 'messages');
 const canHavePhoto = computed(() => show.value !== 'payment' && !onlyMessages.value);
-const onePerPerson = checkFilter('one');
+const photoOnly = checkFilter('photo', () => canHavePhoto.value);
+const onePerPerson = checkFilter('one', () => !onlyMessages.value);
 // Not in the address: Google Analytics records addresses, and this is usually someone's name.
 const search = ref('');
 
 const isFiltered = computed(() => !!search.value || Object.keys(route.query).length > 0);
 const resetFilters = () => {
+  today.value = todayInConnecticut();
   search.value = '';
   router.replace({ query: {} });
 };
@@ -68,6 +77,7 @@ const rangeOk = computed(() => isValidRange(from.value, to.value));
 
 let latestRequest = 0;
 const fetchData = async () => {
+  today.value = todayInConnecticut();
   const request = ++latestRequest;
   activity.value = null;
   loadError.value = '';
@@ -84,8 +94,7 @@ const fetchData = async () => {
 };
 watch([isAdmin, from, to], fetchData, { immediate: true });
 
-interface MessageDay { id: string; day: string; at: number; total: number; byFarms: number; conversations: ConversationCount[] }
-type Row = { type: 'item'; item: ActivityItem; at: number; day: string } | { type: 'messages'; messages: MessageDay; at: number; day: string };
+interface MessageDay { id: string; kind: 'messages'; day: string; at: number; total: number; byFarms: number; conversations: ConversationCount[] }
 
 const matches = (...texts: string[]) => {
   const wanted = search.value.trim().toLowerCase();
@@ -96,7 +105,7 @@ const shownItems = computed(() => {
   const seen = new Set<string>();
   return [...(activity.value?.items ?? [])]
     .sort((a, b) => b.at - a.at)
-    .filter(i => (!show.value || i.kind === show.value) && (!photoOnly.value || !canHavePhoto.value || i.hasPhoto) && matches(i.person, i.subject))
+    .filter(i => (!show.value || i.kind === show.value) && (!photoOnly.value || i.hasPhoto) && matches(i.person, i.subject))
     .filter((i) => {
       if (!onePerPerson.value) return true;
       if (!i.personId || seen.has(i.personId)) return false;
@@ -110,7 +119,7 @@ const messageDays = computed(() => {
   const days = new Map<string, MessageDay>();
   for (const c of activity.value?.conversations ?? []) {
     if (!matches(c.from, c.to)) continue;
-    const day = days.get(c.day) ?? { id: `messages-${c.day}`, day: c.day, at: 0, total: 0, byFarms: 0, conversations: [] };
+    const day = days.get(c.day) ?? { id: `messages-${c.day}`, kind: 'messages', day: c.day, at: 0, total: 0, byFarms: 0, conversations: [] };
     days.set(c.day, day);
     day.at = Math.max(day.at, c.at);
     day.total += c.count;
@@ -120,14 +129,13 @@ const messageDays = computed(() => {
   return [...days.values()];
 });
 
-const rows = computed<Row[]>(() => [
-  ...shownItems.value.map(item => ({ type: 'item' as const, item, at: item.at, day: item.day })),
-  ...messageDays.value.map(messages => ({ type: 'messages' as const, messages, at: messages.at, day: messages.day })),
-].sort((a, b) => b.at - a.at));
+const rows = computed<(ActivityItem | MessageDay)[]>(() =>
+  [...shownItems.value, ...messageDays.value].sort((a, b) => b.at - a.at));
 
 const countLabel = computed(() => {
   const n = rows.value.length;
-  return onePerPerson.value && !onlyMessages.value ? `${n} ${n === 1 ? 'person' : 'people'}` : `${n} ${n === 1 ? 'result' : 'results'}`;
+  const [one, many] = onlyMessages.value ? ['day', 'days'] : onePerPerson.value ? ['person', 'people'] : ['result', 'results'];
+  return `${n} ${n === 1 ? one : many}`;
 });
 
 const toggle = (day: string) => {
@@ -181,21 +189,21 @@ const toggle = (day: string) => {
       </div>
 
       <BAlert :model-value="!!loadError" variant="danger" class="text-break">{{ loadError }}</BAlert>
-      <BAlert :model-value="!rangeOk" variant="warning">Choose a start date, and an end date that isn't before it.</BAlert>
+      <div v-if="!rangeOk" class="alert alert-warning">Choose a start date, and an end date that isn't before it.</div>
       <div v-if="isLoading" class="text-center py-5"><BSpinner variant="primary" /></div>
 
       <BCard v-if="activity" no-body class="border-0 shadow-sm">
         <div v-if="rows.length === 0" class="text-center text-muted py-4">No activity matches these filters.</div>
-        <template v-for="row in rows" :key="row.type === 'item' ? row.item.id : row.messages.id">
-          <div v-if="row.type === 'item'" class="border-bottom p-3 d-flex gap-3" data-test="item">
-            <i class="bi text-primary" :class="KINDS[row.item.kind].icon" aria-hidden="true"></i>
+        <template v-for="row in rows" :key="row.id">
+          <div v-if="row.kind !== 'messages'" class="border-bottom p-3 d-flex gap-3" data-test="item">
+            <i class="bi text-primary" :class="KINDS[row.kind].icon" aria-hidden="true"></i>
             <div class="flex-grow-1 text-break">
-              <span class="fw-semibold">{{ row.item.person }}</span>
-              <BBadge v-if="row.item.hasPhoto" variant="success" class="ms-2">Photo</BBadge>
+              <span class="fw-semibold">{{ row.person }}</span>
+              <BBadge v-if="row.hasPhoto" variant="success" class="ms-2">Photo</BBadge>
               <div class="small text-muted">
-                {{ KINDS[row.item.kind].label }}:
-                <router-link v-if="row.item.link" :to="row.item.link">{{ row.item.subject }}</router-link>
-                <template v-else>{{ row.item.subject }}</template>
+                {{ KINDS[row.kind].label }}:
+                <router-link v-if="row.link" :to="row.link">{{ row.subject }}</router-link>
+                <template v-else>{{ row.subject }}</template>
               </div>
             </div>
             <span class="small text-muted text-nowrap">{{ formatDay(row.day) }}</span>
@@ -204,13 +212,13 @@ const toggle = (day: string) => {
           <div v-else class="border-bottom p-3 d-flex gap-3" data-test="messages">
             <i class="bi bi-chat-dots text-primary" aria-hidden="true"></i>
             <div class="flex-grow-1 text-break">
-              <span class="fw-semibold">{{ row.messages.total }} {{ row.messages.total === 1 ? 'message' : 'messages' }}</span>
-              <div class="small text-muted">Farms sent {{ row.messages.byFarms }}, users sent {{ row.messages.total - row.messages.byFarms }}</div>
+              <span class="fw-semibold">{{ row.total }} {{ row.total === 1 ? 'message' : 'messages' }}</span>
+              <div class="small text-muted">Farms sent {{ row.byFarms }}, users sent {{ row.total - row.byFarms }}</div>
               <BButton size="sm" variant="link" class="p-0 text-decoration-none" :aria-expanded="expandedDays.has(row.day)" @click="toggle(row.day)">
                 {{ expandedDays.has(row.day) ? 'Hide details' : 'Show details' }}
               </BButton>
               <ul v-if="expandedDays.has(row.day)" class="list-unstyled small mb-0 mt-2 ps-3 border-start">
-                <li v-for="(c, i) in row.messages.conversations" :key="i">
+                <li v-for="(c, i) in row.conversations" :key="i">
                   {{ c.from }} <i class="bi bi-arrow-right" role="img" aria-label="to"></i> {{ c.to }}<template v-if="c.aboutAd">, about an ad</template>: {{ c.count }}
                 </li>
               </ul>

@@ -205,3 +205,11 @@ describe('a page that fails to download', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 });
+
+it('counts opening the Activity page as a view, but not changing its filters', async () => {
+  await router.push('/legal');
+  trackEvent.mockClear();
+  await router.push('/admin/activity?show=ad-posted');
+  await router.replace('/admin/activity?show=payment');
+  expect(trackEvent).toHaveBeenCalledExactlyOnceWith('page_view', { page_path: '/admin/activity?show=ad-posted', page_title: 'admin-activity' });
+});
