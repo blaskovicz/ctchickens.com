@@ -113,8 +113,10 @@ const send = (action: FlockAction): Promise<Answer | null> => {
   const mine = visit;
   const sent = line.then(async () => {
     if (mine !== visit) return null;
+    // Giving up on a call doesn't stop it. A join that lands late mustn't undo leaving.
+    const asked = action.action === 'joinBoard' && flock.value ? { ...action, rev: flock.value.rev } : action;
     try {
-      const { data } = await unlessStuck(httpsCallable<FlockAction, Answer>(functions, 'tendFlock', { timeout: TOO_SLOW })(action));
+      const { data } = await unlessStuck(httpsCallable<FlockAction, Answer>(functions, 'tendFlock', { timeout: TOO_SLOW })(asked));
       if (mine !== visit) return null;
       const next = readFlock(data.flock);
       check(next);

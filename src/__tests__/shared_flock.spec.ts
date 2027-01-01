@@ -198,6 +198,16 @@ describe('the leaderboard', () => {
     expect(back.flock!.board.id).not.toBe(on.flock!.board.id);
   });
 
+  it('ignores a join sent before something else happened', () => {
+    const flock = tend(save(), NOON);
+    const asked: FlockAction = { action: 'joinBoard', showName: true, rev: flock.rev };
+    const left = leave(play(flock, asked, NOON).flock!);
+    const late = play(left, asked, NOON);
+    expect(late.flock).toBe(left);
+    expect(late.events).toEqual([]);
+    expect(join(left).flock!.board.on).toBe(true); // tabs that don't send one still work
+  });
+
   it('keeps a hidden hen hidden if she leaves and joins again', () => {
     const on = join(tend(save(), NOON)).flock!;
     const hidden = { ...on, board: { ...on.board, hidden: true } };
@@ -219,7 +229,7 @@ describe('requests', () => {
   it('throws out everything else', () => {
     const bad: unknown[] = [
       null, undefined, 7, 'save', [], {}, { action: 'constructor' }, { action: 'giveEggs' }, { action: ['save'] },
-      { action: 'joinBoard' }, { action: 'joinBoard', showName: 'yes' }, { action: 'joinBoard', showName: true, owner: 'Zach A.' }, { action: 'care', hen: 'x', need: 'eggs' }, { action: 'care', hen: 7, need: 'food' },
+      { action: 'joinBoard' }, { action: 'joinBoard', showName: 'yes' }, { action: 'joinBoard', showName: true, rev: -1 }, { action: 'joinBoard', showName: true, rev: '3' }, { action: 'joinBoard', showName: true, owner: 'Zach A.' }, { action: 'care', hen: 'x', need: 'eggs' }, { action: 'care', hen: 7, need: 'food' },
       { action: 'care', hen: 'x', need: 'food', now: 0 }, { action: 'care', hen: 'x'.repeat(65), need: 'food' },
       { action: 'collect', collected: -1 }, { action: 'collect', collected: 2.5 }, { action: 'collect', collected: NaN }, { action: 'collect', collected: '3' },
       { action: 'save' }, { action: 'save', hen: [] }, { action: 'save', hen: { ...hen, caredAt: {} } }, { action: 'save', hen: { ...hen, months: {} } },

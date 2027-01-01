@@ -251,10 +251,10 @@ export async function sendAdminDraftReviewEmail(
 
 export async function sendAdminBoardHenEmail(
   to: string,
-  vars: { henName: string; breed: string },
+  vars: { owner: string; henName: string; breed: string },
   resend: Resend
 ): Promise<void> {
-  const subject = `New hen on the leaderboard: ${vars.henName}`;
+  const subject = `New hen on the leaderboard: ${vars.henName} (${vars.owner})`;
   await sendGenericEmail(resend, {
     from: 'CT Chickens <admin@ctchickens.com>',
     to,
