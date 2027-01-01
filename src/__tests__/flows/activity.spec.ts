@@ -62,8 +62,8 @@ describe('the admin activity page', () => {
       draft_meta: { status: 'published', updatedAt: new Date('2026-06-14T16:00:00Z'), archivedAt: new Date('2026-07-02T16:00:00Z'), ...meta },
       snapshot: { profile: { businessName: 'Stone Ridge' }, ...snapshot },
     });
-    await farm('f1', { first_publish: true }, { draft_owner_uid: marcus });
-    await farm('f2', {}, { draft_owner_uid: marcus });
+    await farm('f1', { first_publish: true }, { draft_owner_uid: marcus, media: { logoUrl: null, galleryUrls: [] } });
+    await farm('f2', {}, { draft_owner_uid: marcus, media: { logoUrl: null, galleryUrls: ['https://x.test/g.jpg'] } });
     await farm('f3', {}, { account: { ownerUid: marcus } }); // an admin edited the live page
     await farm('f4', { status: 'discarded' }, { draft_owner_uid: marcus });
 
@@ -75,7 +75,7 @@ describe('the admin activity page', () => {
     const summary = items.map(i => [i.id, i.kind, i.day, i.person, i.subject, i.hasPhoto]).sort();
     expect(summary).toEqual([
       ['farm-f1', 'farm-published', '2026-06-14', 'Marcus', 'Stone Ridge', false],
-      ['farm-f2', 'farm-updated', '2026-06-14', 'Marcus', 'Stone Ridge', false],
+      ['farm-f2', 'farm-updated', '2026-06-14', 'Marcus', 'Stone Ridge', true],
       ['farm-f3', 'farm-updated', '2026-06-14', 'Admin', 'Stone Ridge', false],
       ['payment-p1', 'payment', '2026-06-15', 'Marcus', 'Stone Ridge, $49', false],
       ['renew-a1', 'ad-renewed', '2026-06-12', 'Dana', 'Hay', false],

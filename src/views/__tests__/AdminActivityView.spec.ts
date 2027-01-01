@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createStore } from 'vuex';
 
 const { loadActivity } = vi.hoisted(() => ({ loadActivity: vi.fn() }));
@@ -17,11 +18,12 @@ const item = (id: string, kind: string, day: string, person: string, more: objec
 const talk = (day: string, from: string, to: string, sentByFarm: boolean, count: number) =>
   ({ day, at: Date.parse(day) + 1, from, to, aboutAd: false, sentByFarm, count });
 
-async function mountView(isAdmin = true) {
+async function mountView(isAdmin = true, address = '/admin/activity') {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: {} }] });
+  await router.push(address);
   const wrapper = mount(AdminActivityView, {
     global: {
-      plugins: [createStore({ getters: { isAdmin: () => isAdmin, authReady: () => true } })],
-      stubs: { RouterLink: { template: '<a><slot /></a>' } },
+      plugins: [router, createStore({ getters: { isAdmin: () => isAdmin, authReady: () => true } })],
     },
   });
   await flushPromises();
@@ -60,9 +62,12 @@ describe('AdminActivityView', () => {
     const w = await mountView();
     expect(people(w)).toEqual(['Dana', 'Lena', 'Owen', 'Cal', 'Dana', 'Admin']);
     await w.find('#a-show').setValue('ad-posted');
+    await flushPromises();
     await w.find('#a-photo').setValue(true);
+    await flushPromises();
     expect(people(w)).toEqual(['Dana', 'Lena', 'Dana']);
     await w.find('#a-one').setValue(true);
+    await flushPromises();
     expect(people(w)).toEqual(['Dana', 'Lena']);
     expect(w.find('[data-test="count"]').text()).toBe('2 people');
   });
@@ -70,6 +75,7 @@ describe('AdminActivityView', () => {
   it("leaves out an admin's own edits when counting people", async () => {
     const w = await mountView();
     await w.find('#a-one').setValue(true);
+    await flushPromises();
     expect(people(w)).toEqual(['Dana', 'Lena', 'Owen', 'Cal']);
     expect(w.find('[data-test="messages"]').exists()).toBe(false);
   });
@@ -90,6 +96,7 @@ describe('AdminActivityView', () => {
   it('reloads for new dates, but not for a range that makes no sense', async () => {
     const w = await mountView();
     await w.find('#a-to').setValue('2027-01-31');
+    await flushPromises();
     await w.find('#a-from').setValue('2027-01-01');
     await flushPromises();
     expect(loadActivity).toHaveBeenLastCalledWith('2027-01-01', '2027-01-31');
@@ -106,12 +113,59 @@ describe('AdminActivityView', () => {
     let answerOld!: (a: object) => void;
     loadActivity.mockReturnValueOnce(new Promise(r => { answerOld = r; }));
     await w.find('#a-to').setValue('2027-01-31');
+    await flushPromises();
     loadActivity.mockResolvedValueOnce({ items: [item('new', 'ad-posted', '2027-01-02', 'New')], conversations: [] });
     await w.find('#a-from').setValue('2027-01-01');
     await flushPromises();
     answerOld({ items: [item('old', 'ad-posted', '2026-12-02', 'Old')], conversations: [] });
     await flushPromises();
     expect(people(w)).toEqual(['New']);
+  });
+
+  it('opens with the filters in the address', async () => {
+    const w = await mountView(true, '/admin/activity?show=ad-posted&from=2027-01-01&to=2027-01-31&photo=1&one=1');
+    expect(loadActivity).toHaveBeenCalledExactlyOnceWith('2027-01-01', '2027-01-31');
+    expect((w.find('#a-show').element as HTMLSelectElement).value).toBe('ad-posted');
+    expect((w.find('#a-from').element as HTMLInputElement).value).toBe('2027-01-01');
+    expect(people(w)).toEqual(['Dana', 'Lena']);
+  });
+
+  it('keeps the address up to date, but never puts a searched name in it', async () => {
+    const w = await mountView();
+    const address = () => w.vm.$route.fullPath;
+    expect(address()).toBe('/admin/activity');
+    await w.find('#a-show').setValue('ad-posted');
+    await flushPromises();
+    await w.find('#a-photo').setValue(true);
+    await flushPromises();
+    await w.find('#a-search').setValue('dana');
+    await flushPromises();
+    expect(people(w)).toEqual(['Dana', 'Dana']);
+    expect(address()).toBe('/admin/activity?show=ad-posted&photo=1');
+    await w.find('#a-photo').setValue(false);
+    await flushPromises();
+    await w.find('#a-show').setValue('');
+    await flushPromises();
+    expect(address()).not.toContain('photo');
+    expect(loadActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to everything when the menu link clears the filters', async () => {
+    const w = await mountView(true, '/admin/activity?show=ad-rejected');
+    expect(people(w)).toEqual(['Cal']);
+    await w.vm.$router.push('/admin/activity');
+    await flushPromises();
+    expect(people(w)).toHaveLength(6);
+  });
+
+  it("doesn't offer the photo filter for messages and payments, which have none", async () => {
+    const w = await mountView(true, '/admin/activity?show=messages&photo=1');
+    expect(w.find('#a-photo').exists()).toBe(false);
+    expect(w.find('[data-test="messages"]').exists()).toBe(true);
+    await w.find('#a-show').setValue('farm-updated');
+    await flushPromises();
+    expect(w.find('#a-photo').exists()).toBe(true);
+    expect(people(w)).toEqual([]);
   });
 
   it('says so when loading fails, instead of showing an empty list', async () => {
