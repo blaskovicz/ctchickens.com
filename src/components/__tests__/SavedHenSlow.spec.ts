@@ -61,7 +61,7 @@ const mine = (uid = 'ann') => cloud.flocks[uid] as Flock;
 const theHen = (uid = 'ann') => Object.values(mine(uid).hens)[0]!;
 // A hen saved earlier, last looked after `hoursAgo` by the server's clock.
 const saved = (hoursAgo: number, uid = 'ann') => {
-  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => `h${++ids}` };
+  const at = { now: NOON, day: connecticutDay(NOON), random: () => 0.9, newId: () => `h${++ids}`, owner: null };
   const flock = playFlock(null, { action: 'save', hen: { id: 'elsewhere', name: 'Reba', breed: 'leghorn', adoptedAt: NOON, eggs: [], eggDays: [], collected: 0 } }, at).flock!;
   const cared = NOON + cloud.ahead - hoursAgo * HOUR;
   Object.values(flock.hens)[0]!.caredAt = { food: cared, water: cared, love: cared };
@@ -98,7 +98,7 @@ describe('a saved hen on a bad connection', () => {
       const uid = cloud.uid!;
       if (cloud.refuseWith) return { flock: cloud.flocks[uid], events: [], refused: cloud.refuseWith, readyIn: 0, now };
       const played = playFlock((cloud.flocks[uid] as Flock) ?? null, readAction(JSON.parse(JSON.stringify(sent))), {
-        now, day: connecticutDay(now), random: () => 0.9, newId: () => `h${++ids}`,
+        now, day: connecticutDay(now), random: () => 0.9, newId: () => `h${++ids}`, owner: null,
       });
       cloud.flocks[uid] = played.flock ?? undefined;
       return { ...played, now };
@@ -229,6 +229,25 @@ describe('a saved hen on a bad connection', () => {
     const acting = ticks.mock.calls.filter(([, ms]) => ms === 1_800 || (ms! >= 1_500 && ms! <= 4_000));
     ticks.mockRestore();
     expect(acting).toEqual([]);
+  });
+
+  it('does not say joining or leaving the board failed when only the answer was lost', async () => {
+    saved(1);
+    Object.assign(mine(), { eggs: [{ color: 'white', day: null, hen: 'x' }], collected: 1 });
+    await visit('ann');
+    await openCard();
+    await wrapper.find('.hen-flip').trigger('click');
+    cloud.loses = true;
+    for (const [pressed, next] of [['Put Reba on the board', 'Take Reba off the board'], ['Take Reba off the board', 'Put Reba on the board']] as const) {
+      await press(pressed);
+      await wait(50);
+      expect(button(next)).toBeTruthy();
+      expect(wrapper.text()).not.toContain("didn't go through");
+    }
+    cloud.play = () => { throw new Error('down'); };
+    await press('Put Reba on the board');
+    await wait(50);
+    expect(wrapper.text()).toContain("didn't go through");
   });
 
   it('notices when another tab has saved her', async () => {

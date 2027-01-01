@@ -5,7 +5,7 @@ import HenBoard from './HenBoard.vue';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
-import { ageOf, bornAt, DEFAULT_NAME, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
+import { ageOf, bornAt, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
 import { CAME_FOR_HER } from '../composables/useLazyHen';
 import { clearThroat, cluck } from '../composables/useCluck';
 import {
@@ -18,6 +18,7 @@ import {
 // her in and out of it.
 const props = defineProps<{
   visitor: BreedId; // who wandered in, if nobody's been kept yet
+  suggestedName: string; // hers, unless they type another
   away: boolean;    // she's still in the air, so don't show her here as well
 }>();
 const emit = defineEmits<{ 'update:visitor': [BreedId] }>();
@@ -115,7 +116,7 @@ const standAround = () => {
 };
 
 const keepHer = () => {
-  const moved = adopt(nameInput.value, props.visitor);
+  const moved = adopt(nameInput.value.trim() || props.suggestedName, props.visitor);
   trackEvent('hen_adopted', { breed: props.visitor });
   news.value = `${hen.value?.name} lives at the top of the page now. She could eat.`;
   moved?.then(() => { now.value = timeNow(); });
@@ -260,7 +261,7 @@ const saveHer = async () => {
   now.value = timeNow();
   stay();
   if (result === 'saved') {
-    news.value = `${name} is saved. Log in anywhere and she'll be there.`;
+    news.value = `${name} is saved, and she'll be here wherever you log in. Moving made her hungry.`;
     trackEvent('hen_saved');
     doSomething('flap');
   } else {
@@ -372,7 +373,7 @@ defineExpose({ root, portrait });
       <label for="hen-name" class="form-label small fw-semibold mb-1">What's her name?</label>
       <input
         id="hen-name" v-model="nameInput" type="text" class="form-control mb-3"
-        :maxlength="MAX_NAME_LENGTH" :placeholder="DEFAULT_NAME" autocomplete="off"
+        :maxlength="MAX_NAME_LENGTH" :placeholder="suggestedName" autocomplete="off"
       >
       <div class="d-flex gap-2">
         <button type="submit" class="btn btn-primary flex-grow-1">Keep her</button>

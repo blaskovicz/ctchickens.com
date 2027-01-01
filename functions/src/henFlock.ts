@@ -1,10 +1,11 @@
 // Saved hens. The rules are in shared-flock.ts. This reads and writes around them, in one transaction,
 // so two taps, two tabs or two devices can't both win.
 import { randomUUID } from 'crypto';
+import { getAuth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
-  BadRequest, boardChanges, connecticutDay, monthOf, playFlock, readAction, readFlock,
+  BadRequest, boardChanges, boardOwner, connecticutDay, monthOf, playFlock, readAction, readFlock,
   type Flock, type FlockAction, type Played,
 } from './shared-flock';
 
@@ -15,9 +16,21 @@ export interface FlockAnswer extends Played {
 const rowRef = (db: Firestore, month: string, id: string) =>
   db.collection('hen_boards').doc(month).collection('hens').doc(id);
 
-// The clock, chance and IDs can be replaced in tests.
-export interface Outside { now: () => number; random: () => number; newId: () => string }
-const REAL: Outside = { now: Date.now, random: Math.random, newId: randomUUID };
+// The name on their Facebook login, as "Ann B.". The displayName on the account or in `users` won't do,
+// because people can change those from a browser.
+export async function boardName(uid: string): Promise<string | null> {
+  const { providerData } = await getAuth().getUser(uid);
+  return boardOwner(providerData.find(({ providerId }) => providerId === 'facebook.com')?.displayName ?? '');
+}
+
+// The clock, chance, IDs and logins can be replaced in tests.
+export interface Outside {
+  now: () => number;
+  random: () => number;
+  newId: () => string;
+  boardName: (uid: string) => Promise<string | null>;
+}
+const REAL: Outside = { now: Date.now, random: Math.random, newId: randomUUID, boardName };
 
 export async function tendFlockFor(db: Firestore, uid: string, sent: unknown, outside: Outside = REAL): Promise<FlockAnswer> {
   let action: FlockAction;
@@ -28,12 +41,14 @@ export async function tendFlockFor(db: Firestore, uid: string, sent: unknown, ou
     throw err;
   }
   const ref = db.collection('flocks').doc(uid);
+  // If this fails, so does joining. They can try again, which is better than joining without a name.
+  const owner = action.action === 'joinBoard' ? await outside.boardName(uid) : null;
   return db.runTransaction(async (tx) => {
     const before = readFlock((await tx.get(ref)).data());
     // One reading for everything, so the day, the month and the care times always agree.
     const now = outside.now();
     const day = connecticutDay(now);
-    const played = playFlock(before, action, { now, day, random: outside.random, newId: outside.newId });
+    const played = playFlock(before, action, { now, day, random: outside.random, newId: outside.newId, owner });
     // Saved even when the action was refused, or refusals could be used to throw results away.
     if (played.flock && played.flock !== before) {
       tx.set(ref, played.flock);

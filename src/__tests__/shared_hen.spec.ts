@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { HEN_NAMES, randomHenName } from '../henNames';
 import { describe, it, expect } from 'vitest';
 import {
   ageOf, alignDays, arrivingHungry, bornAt, canLay, careFor, isContent, NEEDS, needLevel, readyIn, type Hen,
@@ -122,4 +123,11 @@ describe('shared hen rules', () => {
     expect(code).not.toMatch(/Date\.now|new Date|Math\.random|crypto|window|document|localStorage|firebase/);
     expect(code.match(/from '([^']+)'/g)).toEqual(["from './henBreeds'"]);
   });
+});
+
+it('suggests only names that fit, and all of them differ', () => {
+  expect(HEN_NAMES).toHaveLength(30);
+  expect(new Set(HEN_NAMES).size).toBe(HEN_NAMES.length);
+  for (const name of HEN_NAMES) expect(cleanName(name)).toBe(name);
+  expect([randomHenName(0), randomHenName(0.9999)]).toEqual([HEN_NAMES[0], HEN_NAMES[29]]);
 });

@@ -5,6 +5,7 @@ import HenCard from './HenCard.vue';
 import HenPicture from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { randomBreed } from '../henBreeds';
+import { randomHenName } from '../henNames';
 import { CAME_FOR_HER, HEN_KEY, isHenPage } from '../composables/useLazyHen';
 import { cluck } from '../composables/useCluck';
 import { prefersStillness, usePetHen } from '../composables/usePetHen';
@@ -23,6 +24,7 @@ const onHenPage = computed(() => present.value && isHenPage(route.name));
 
 // Whoever wanders in, until someone keeps her.
 const visitor = ref(randomBreed());
+const suggestedName = randomHenName();
 const breedId = computed(() => hen.value?.breed ?? visitor.value);
 
 // --- The stroll along the bottom of the page ---
@@ -311,7 +313,7 @@ onUnmounted(() => {
     </div>
 
     <Transition name="hen-card">
-      <HenCard v-if="cardOpen && onHenPage" ref="card" v-model:visitor="visitor" :away="flyer !== null" />
+      <HenCard v-if="cardOpen && onHenPage" ref="card" v-model:visitor="visitor" :suggested-name="suggestedName" :away="flyer !== null" />
     </Transition>
   </div>
 </template>

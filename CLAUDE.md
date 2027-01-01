@@ -40,7 +40,7 @@ npm run test -- --grep "test name"    # Run matching tests
 | `inquiry_threads/{id}/messages` | Individual messages — subcollection, NOT a top-level collection |
 | `memberships` | Private, keyed by farm slug: plan, `paidThrough`, and a log of payments and verification changes. Admin read; written only by `updateMembership` and `sweepMembershipReminders` |
 | `flocks` | Members' saved hens, keyed by user ID. Owner and admin read; written only by `tendFlock` and `hideHen` |
-| `hen_boards/{YYYY-MM}/hens` | That month's hen leaderboard. Public, so it has no user IDs. Written only by `tendFlock` and `hideHen` |
+| `hen_boards/{YYYY-MM}/hens` | That month's hen leaderboard: who ("Ann B.", from their Facebook login when they join), their hens and eggs. Public, so it has no user IDs. Written only by `tendFlock` and `hideHen` |
 | `claim_requests` | Pending ownership claims for listings |
 | `classifieds` | Live classified listings (active, expired, discarded) |
 | `draft_classifieds` | Pending classifieds awaiting admin review |

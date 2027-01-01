@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { httpsCallable } from 'firebase/functions';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
-import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { FacebookAuthProvider, linkWithCredential, signInWithEmailAndPassword, signOut, unlink, updateProfile } from 'firebase/auth';
 import { functions, db, auth } from '../../firebase';
 import { connecticutDay, monthOf, type Flock } from '../../shared-flock';
 import { clearAuthEmulator, clearFirestoreEmulator, createTestUser } from '../test-helpers';
@@ -36,6 +36,9 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', 
     await signInWithEmailAndPassword(auth, email, 'password123');
     return user.uid;
   };
+  // The emulator takes made-up Facebook logins written like this.
+  const linkFacebook = (name: string) =>
+    linkWithCredential(auth.currentUser!, FacebookAuthProvider.credential(JSON.stringify({ sub: `fb-${Date.now()}`, name })));
   const again = (email: string) => signInWithEmailAndPassword(auth, email, 'password123');
   const month = monthOf(connecticutDay(Date.now()));
   const board = () => getDocs(query(collection(db, `hen_boards/${month}/hens`), orderBy('eggs', 'desc'), orderBy('gold', 'desc'), limit(10)));
@@ -50,16 +53,21 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', 
     await expect(tend({ action: 'save', hen })).rejects.toMatchObject({ code: 'functions/unauthenticated' });
 
     const uid = await login('ann@example.com');
+    await linkFacebook('Ann Marie Baker');
+    // Both of these are open to anyone with a login, so the board must not use them.
+    await updateProfile(auth.currentUser!, { displayName: 'Fake Name' });
+    await updateDoc(doc(db, 'users', uid), { displayName: 'Fake Name' });
     const { flock } = await tend({ action: 'save', hen });
     const id = Object.keys(flock.hens)[0]!;
     for (const need of ['food', 'water', 'love']) await tend({ action: 'care', hen: id, need });
     expect((await tend({ action: 'care', hen: id, need: 'food' })).refused).toBe('too_soon');
-    await tend({ action: 'joinBoard' });
+    await tend({ action: 'joinBoard', showName: true });
     expect((await getDoc(doc(db, 'flocks', uid))).data()).toMatchObject({ months: { [month]: { eggs: 1 } }, board: { on: true } });
 
     await signOut(auth);
     const [row] = (await board()).docs;
-    expect(Object.keys(row!.data()).sort()).toEqual(['breed', 'eggs', 'gold', 'name']);
+    expect(Object.keys(row!.data()).sort()).toEqual(['eggs', 'gold', 'hens', 'owner']);
+    expect(row!.data()).toMatchObject({ owner: 'Ann B.', hens: [{ name: 'Dolly', breed: 'silkie' }] });
     expect(JSON.stringify([row!.id, row!.data()])).not.toContain(uid);
 
     await login('bob@example.com');
@@ -71,8 +79,22 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('tendFlock and hideHen', 
 
     await again('ann@example.com');
     await tend({ action: 'leaveBoard' });
-    await tend({ action: 'joinBoard' });
+    await tend({ action: 'joinBoard', showName: true });
     expect((await board()).empty).toBe(true);
+  }, 60000);
+
+  it('gives nobody a name without a Facebook login, or without asking', async () => {
+    const uid = await login('ann@example.com');
+    await linkFacebook('Ann Baker');
+    await unlink(auth.currentUser!, 'facebook.com');
+    const { flock } = await tend({ action: 'save', hen: { ...hen, name: 'Zach A.' } });
+    for (const need of ['food', 'water', 'love']) await tend({ action: 'care', hen: Object.keys(flock.hens)[0]!, need });
+    // What the first version of the page sends. It said their name wouldn't show.
+    await expect(tend({ action: 'joinBoard' })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
+    expect((await board()).empty).toBe(true);
+    await tend({ action: 'joinBoard', showName: true });
+    expect((await board()).docs[0]!.data()).toMatchObject({ owner: null, hens: [{ name: 'Zach A.' }] });
+    expect((await getDoc(doc(db, 'flocks', uid))).data()).toMatchObject({ board: { owner: null } });
   }, 60000);
 
   it('keeps every browser from writing, and other people from looking', async () => {

@@ -29,7 +29,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
   let next = 0;
   beforeEach(() => { uid = `member-${Date.now()}-${++next}`; });
 
-  const outside = (now: number): Outside => ({ now: () => now, random: () => 0.9, newId: () => `${uid}-${++next}` });
+  const outside = (now: number): Outside => ({ now: () => now, random: () => 0.9, newId: () => `${uid}-${++next}`, boardName: async () => 'Ann B.' });
   const send = (action: unknown, now = NOON) => tendFlockFor(db, uid, action, outside(now));
   const hen = (over = {}) => ({
     id: 'b1', name: 'Dolly', breed: 'leghorn', adoptedAt: NOON - DAY, eggs: ['white'], eggDays: ['2027-01-09'], collected: 1, ...over,
@@ -58,11 +58,11 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
     const id = await henId();
     await Promise.all([
       ...Array.from({ length: 10 }, () => send({ action: 'care', hen: id, need: 'love' })),
-      ...Array.from({ length: 5 }, () => send({ action: 'joinBoard' })),
+      ...Array.from({ length: 5 }, () => send({ action: 'joinBoard', showName: true })),
     ]);
     expect(await flock()).toMatchObject({ lastEggDay: '2027-01-10', months: { '2027-01': { eggs: 1, gold: 0 } } });
     expect((await flock())!.eggs).toHaveLength(2);
-    expect(await rows()).toEqual([{ name: 'Dolly', breed: 'leghorn', eggs: 1, gold: 0 }]);
+    expect(await rows()).toEqual([{ owner: 'Ann B.', hens: [{ name: 'Dolly', breed: 'leghorn' }], eggs: 1, gold: 0 }]);
   }, 30000);
 
   it('leaves no row behind when she leaves, or is hidden, while laying', async () => {
@@ -71,7 +71,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
       for (let run = 0; run < 5; run++) {
         uid = `member-${Date.now()}-${++next}`;
         await moveIn();
-        await send({ action: 'joinBoard' });
+        await send({ action: 'joinBoard', showName: true });
         // With a row already up, and another egg on the way.
         await ready(NOON - DAY);
         await care('love', NOON - DAY);
@@ -91,13 +91,21 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
 
   it('clears every month she was on the board, and starts each new one empty', async () => {
     await moveIn();
-    await send({ action: 'joinBoard' });
+    await send({ action: 'joinBoard', showName: true });
     const february = Date.UTC(2027, 1, 3, 17);
     for (const now of [NOON, february]) { await ready(now); await care('love', now); }
     expect([await rows('2027-01'), await rows('2027-02'), await rows('2027-03')].map(r => r.length)).toEqual([1, 1, 0]);
     await send({ action: 'leaveBoard' }, february);
     expect([...await rows('2027-01'), ...await rows('2027-02')]).toEqual([]);
   }, 20000);
+
+  it('joins nobody if their name can\'t be looked up', async () => {
+    await moveIn();
+    const before = await flock();
+    const broken = { ...outside(NOON), boardName: async () => { throw new Error('no answer'); } };
+    await expect(tendFlockFor(db, uid, { action: 'joinBoard', showName: true }, broken)).rejects.toThrow('no answer');
+    expect(await flock()).toEqual(before);
+  });
 
   it('says no without changing anything, and says what is true now', async () => {
     await moveIn();
@@ -109,7 +117,7 @@ describe.skipIf(!emulatorAvailable && !process.env.CI)('saved hens', () => {
   });
 
   it('clears a row nobody has any more, and turns down nonsense', async () => {
-    await db.collection('hen_boards').doc('2027-01').collection('hens').doc(`${uid}-gone`).set({ name: 'Ghost', eggs: 9, gold: 0 });
+    await db.collection('hen_boards').doc('2027-01').collection('hens').doc(`${uid}-gone`).set({ owner: null, hens: [{ name: 'Ghost', breed: 'leghorn' }], eggs: 9, gold: 0 });
     expect(await hideHenOnBoard(db, { month: '2027-01', id: `${uid}-gone` })).toEqual({ hidden: false });
     expect(await rows()).toEqual([]);
     for (const bad of [null, {}, { month: '2027-01' }, { month: '../flocks', id: 'x' }, { month: '2027-01', id: 'a/b' }]) {
