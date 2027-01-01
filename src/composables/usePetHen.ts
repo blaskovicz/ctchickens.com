@@ -87,6 +87,9 @@ export const nextTitle = (eggs: number): string | null => {
 export const currentCarton = (eggs: string[]): string[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
 
+// "1st". Only the top ten are ever shown.
+export const placeText = (place: number): string => `${place}${['th', 'st', 'nd', 'rd'][place] ?? 'th'}`;
+
 // Equal hens share a place, and the next one skips: 1, 2, 2, 4. The rows are already in order.
 export const placesOf = (rows: { eggs: number; gold: number }[]): number[] =>
   rows.map(row => rows.findIndex(other => other.eggs === row.eggs && other.gold === row.gold) + 1);
@@ -205,13 +208,19 @@ const { status, flock } = account;
 
 // A saved hen and her flock's eggs, in the shape the browser keeps its own hen.
 const picked = ref(0); // eggs picked up that the server hasn't confirmed yet
-watch(status, () => { picked.value = 0; });
+// Care the server hasn't answered yet, only so her bars don't wait for it. Nothing is decided by it, and
+// it's gone once there's an answer, whatever that is.
+const tending = ref<Partial<Record<Need, number>>>({});
+watch(status, () => {
+  picked.value = 0;
+  tending.value = {};
+});
 const view = (from: Flock, [id, saved]: [string, FlockHen]): Hen => ({
   id,
   adoptedAt: keptAt(saved.bornAt),
   name: saved.name,
   breed: saved.breed,
-  caredAt: saved.caredAt,
+  caredAt: { ...saved.caredAt, ...tending.value },
   eggs: from.eggs.map(egg => egg.color),
   eggDays: from.eggs.map(egg => egg.day),
   collected: Math.min(from.eggs.length, Math.max(from.collected, picked.value)),
@@ -263,10 +272,13 @@ const careOnAccount = (from: Flock, id: string, need: Need): CareResult => {
   if (sure && early) return { egg: null, refused: 'too_soon' };
   // Petting is unlimited, and mostly just for show.
   if (sure && !careCounts(from, id, need, now)) return fine;
-  if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: 'asking' };
+  if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: need in tending.value ? 'too_soon' : 'asking' };
   asking.add(need);
+  if (!early) tending.value = { ...tending.value, [need]: now };
   const later = account.send({ action: 'care', hen: id, need }).then((answer): CareResult => {
     asking.delete(need);
+    const { [need]: _, ...others } = tending.value;
+    tending.value = others;
     if (!answer) {
       // No answer, but it has looked again since. Go by what's there.
       const after = flock.value;

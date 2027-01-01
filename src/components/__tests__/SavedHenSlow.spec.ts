@@ -83,6 +83,13 @@ async function visit(uid: string | null) {
 const wait = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await flushPromises(); };
 const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label || b.attributes('aria-label') === label);
 const press = async (label: string) => { await button(label)!.trigger('click'); await flushPromises(); };
+// Answers the dialog, which is outside the card.
+const confirm = async (label: string) => {
+  await wait(500);
+  [...document.querySelectorAll<HTMLButtonElement>('.modal .modal-footer button')].find(b => b.textContent!.trim() === label)!.click();
+  await wait(500);
+  await flushPromises();
+};
 const openCard = async () => { document.querySelector<HTMLButtonElement>('#hen-nav button')!.click(); await flushPromises(); };
 const news = () => wrapper.find('.hen-news').text();
 
@@ -238,15 +245,16 @@ describe('a saved hen on a bad connection', () => {
     await openCard();
     await wrapper.find('.hen-flip').trigger('click');
     cloud.loses = true;
-    for (const [pressed, next] of [['Put Reba on the board', 'Take Reba off the board'], ['Take Reba off the board', 'Put Reba on the board']] as const) {
+    for (const [pressed, next, yes] of [['Put Reba on the board', 'Take Reba off the board', 'Put her on'], ['Take Reba off the board', 'Put Reba on the board', 'Take her off']] as const) {
       await press(pressed);
+      await confirm(yes);
       await wait(50);
       expect(button(next)).toBeTruthy();
       expect(wrapper.text()).not.toContain("didn't go through");
     }
     cloud.play = () => { throw new Error('down'); };
     await press('Put Reba on the board');
-    await wait(50);
+    await confirm('Put her on');
     expect(wrapper.text()).toContain("didn't go through");
   });
 

@@ -59,6 +59,14 @@ const button = (label: string) => wrapper.findAll('button').find(b => b.text() =
 const press = async (label: string) => { await button(label)!.trigger('click'); await flushPromises(); };
 const news = () => wrapper.find('.hen-news').text();
 const wait = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); };
+// Answers the dialog, which is outside the card.
+const confirm = async (label: string) => {
+  await wait(500);
+  [...document.querySelectorAll<HTMLButtonElement>('.modal .modal-footer button')].find(b => b.textContent!.trim() === label)!.click();
+  await wait(500);
+  await flushPromises();
+};
+const dialog = () => document.querySelector('.modal')?.textContent ?? '';
 const flip = () => press("This month's leaderboard");
 
 describe('a saved hen', () => {
@@ -140,6 +148,45 @@ describe('a saved hen', () => {
     expect(localStorage.getItem('pet-hen')).toBe(null);
   });
 
+  it('fills her bars right away, and takes it back if the server never heard', async () => {
+    await visit();
+    server.logIn(savedFlock());
+    await flushPromises();
+    await openCard();
+    const food = () => wrapper.find('[role="meter"][aria-label="Food"]').attributes('aria-valuenow');
+    expect(food()).toBe('35');
+    Object.assign(server, { takes: 2_000, fails: true });
+    await press('Feed');
+    expect([food(), news()]).toEqual(['100', 'Gone in four seconds.']);
+    await press('Feed, ready in 6h');
+    expect(news()).toContain("She's stuffed");
+    await wait(2_100);
+    expect([food(), server.saved!.rev]).toEqual(['35', 1]);
+    expect(news()).toContain("didn't seem to notice");
+
+    Object.assign(server, { fails: false });
+    await press('Feed');
+    await wait(1_000);
+    expect(food()).toBe('100');
+    await wait(1_100);
+    expect(food()).toBe('100');
+    expect(server.sent).toHaveLength(2);
+  });
+
+  it('says something at once when it has to ask the server first', async () => {
+    await visit();
+    const fed = savedFlock();
+    Object.values(fed.hens)[0]!.caredAt.food = NOON - HOUR;
+    server.logIn(fed);
+    await flushPromises();
+    await openCard();
+    server.takes = 2_000;
+    await press('Feed, ready in 5h');
+    expect(news()).toBe('Reba is thinking about it.');
+    await wait(2_100);
+    expect(news()).toContain("She's stuffed");
+  });
+
   it('is turned down by the server when another device fed her first', async () => {
     await visit();
     server.logIn(savedFlock());
@@ -161,7 +208,7 @@ describe('a saved hen', () => {
     server.takes = 500;
     for (let i = 0; i < 6; i++) await press('Pet');
     await press('Feed');
-    await press('Feed');
+    await press('Feed, ready in 6h');
     await wait(3_000);
     for (let i = 0; i < 6; i++) await press('Pet');
     await wait(3_000);
@@ -267,6 +314,32 @@ describe('a saved hen', () => {
     expect(sessionStorage.getItem('pet-hen-login')).toBe(null);
   });
 
+  it('says when each egg was laid, and whether it counts', async () => {
+    const about = async (egg: number) => {
+      await wrapper.findAll('.hen-held')[egg]!.trigger('click');
+      return wrapper.find('.hen-held-egg').text();
+    };
+    keep({ eggs: ['gold', 'cream'], eggDays: [null, '2027-01-09'], collected: 2 });
+    await visit();
+    await openCard();
+    expect(wrapper.find('.hen-held-egg').exists()).toBe(false);
+    expect(wrapper.findAll('.hen-held')[1]!.attributes('aria-label')).toBe('Cream egg, laid Saturday, January 9, 2027');
+    expect(await about(1)).toBe("Cream egg, laid Saturday, January 9, 2027. It's only in this browser, so it doesn't count on the leaderboard.");
+    expect(await about(0)).toContain('Gold egg, laid before we kept track of days.');
+
+    // Thirteen eggs: the first carton is full, so the one on show starts with the last egg.
+    const eggs = Array.from({ length: 13 }, (_, i) => ({ color: 'blue', day: `2027-01-${String(i + 1).padStart(2, '0')}`, hen: 'h1' }));
+    server.logIn(savedFlock('Reba', { eggs, brought: 12, collected: 13 }));
+    await flushPromises();
+    await openCard();
+    expect(wrapper.findAll('.hen-held')).toHaveLength(1);
+    expect(await about(0)).toBe("Blue egg, laid Wednesday, January 13, 2027. It counts toward January's leaderboard.");
+    server.logIn(savedFlock('Reba', { eggs: eggs.slice(0, 2), brought: 1, collected: 2 }));
+    await flushPromises();
+    expect(await about(0)).toContain("before you saved her, so it doesn't count");
+    expect(await about(1)).toContain("counts toward January's");
+  });
+
   describe('on the leaderboard', () => {
     const laid = (over: Partial<Flock> = {}) => savedFlock('Reba', {
       eggs: [{ color: 'blue', day: '2027-01-10', hen: 'h1' }], collected: 1, lastEggDay: '2027-01-10', months: { '2027-01': { eggs: 1, gold: 0 } }, ...over,
@@ -281,14 +354,26 @@ describe('a saved hen', () => {
       expect(wrapper.text()).toContain("Want Reba on this month's leaderboard?");
       await press('Take a look');
       expect(wrapper.text()).toContain('January Egg Leaders');
-      expect(wrapper.text()).toContain("Anyone will see your first name and last initial, and Reba's name, breed and eggs.");
       expect(wrapper.text()).toContain("Nobody's on the board yet");
       await press('Put Reba on the board');
+      await wait(500);
+      expect(dialog()).toContain("Anyone will see your first name and last initial, and Reba's name, breed and eggs.");
+      await confirm('Cancel');
+      expect(server.saved!.board.on).toBe(false);
+      await press('Put Reba on the board');
+      await confirm('Put her on');
       expect(server.saved!.board.on).toBe(true);
-      expect(button('Take Reba off the board')).toBeTruthy();
+      await press('Back to Reba');
+      expect(wrapper.find('.hen-standing').text()).toBe('On the January leaderboard with 1 egg');
+      await wrapper.find('.hen-standing').trigger('click');
       await press('Take Reba off the board');
+      await confirm('Cancel');
+      expect(server.saved!.board.on).toBe(true);
+      await press('Take Reba off the board');
+      await confirm('Take her off');
       expect(server.saved!.board.on).toBe(false);
       await press('Back to Reba');
+      expect(wrapper.find('.hen-standing').text()).toBe('Not on the January leaderboard');
       expect(wrapper.text()).not.toContain("Want Reba on");
     });
 
@@ -299,10 +384,11 @@ describe('a saved hen', () => {
       await flushPromises();
       await openCard();
       await flip();
-      expect(wrapper.findAll('.hen-place').map(p => p.text())).toEqual(['1', '2', '3', '3', '5']);
+      expect(wrapper.findAll('.hen-place').map(p => p.text())).toEqual(['1st', '2nd', '3rd', '3rd', '5th']);
       expect(wrapper.findAll('.hen-row').map(r => r.find('[aria-label="Filled a carton"]').exists())).toEqual([true, false, false, false, false]);
       expect(wrapper.find('.hen-row.mine').text()).toContain('Reba');
-      expect(wrapper.text()).not.toContain('Hide');
+      expect(wrapper.findAll('.hen-row')[1]!.text()).toMatch(/9 eggs\s*1 gold$/);
+      expect(wrapper.text()).not.toContain('Remove');
     });
 
     it('shows people with their hens, and older rows without a person', async () => {
@@ -334,16 +420,23 @@ describe('a saved hen', () => {
       expect(wrapper.text()).toContain("wouldn't load");
     });
 
-    it('lets an admin hide a name', async () => {
+    it('lets an admin remove a name once they confirm, but not their own', async () => {
       admin = true;
-      boardRows.rows = [row('Rude', 5)];
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      boardRows.rows = [row('Rude', 5), { ...row('Reba', 1), id: 'mine' }];
       await visit();
-      server.logIn(laid());
+      server.logIn(laid({ board: { on: true, id: 'mine', owner: 'Zoe Q.', hidden: false, announced: true } }));
       await flushPromises();
       await openCard();
       await flip();
-      await press("Hide Rude's P. (Rude)");
+      expect(wrapper.find('.hen-row.mine').text()).not.toContain('Remove');
+      hideHen.mockClear();
+      await press("Remove Rude's P. (Rude) from the board");
+      await wait(500);
+      expect(dialog()).toContain("Remove Rude's P. from the leaderboard?");
+      await confirm('Cancel');
+      expect(hideHen).not.toHaveBeenCalled();
+      await press("Remove Rude's P. (Rude) from the board");
+      await confirm('Remove');
       expect(hideHen).toHaveBeenCalledWith('hideHen', { month: '2027-01', id: 'r-Rude' });
     });
 
@@ -352,6 +445,7 @@ describe('a saved hen', () => {
       server.logIn(laid({ board: { on: true, id: 'x', owner: 'Zoe Q.', hidden: true, announced: true } }));
       await flushPromises();
       await openCard();
+      expect(wrapper.find('.hen-standing').text()).toBe('Not shown on the January leaderboard');
       await flip();
       expect(wrapper.text()).toContain("Reba isn't being shown");
     });

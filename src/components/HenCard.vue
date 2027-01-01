@@ -6,6 +6,7 @@ import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
 import { ageOf, bornAt, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
+import { connecticutDay, monthOf } from '../shared-flock';
 import { CAME_FOR_HER } from '../composables/useLazyHen';
 import { clearThroat, cluck } from '../composables/useCluck';
 import {
@@ -50,6 +51,17 @@ const CARE: Record<Need, { label: string; action: string; icon: string; act: Hen
 const carton = computed(() => (hen.value ? currentCarton(inCarton(hen.value)) : []));
 const grass = computed(() => (hen.value ? inGrass(hen.value) : []));
 const eggCount = computed(() => hen.value?.collected ?? 0);
+// Whether she's on this month's leaderboard. Empty until she's saved, because she can't be.
+const standing = computed(() => {
+  if (!onAccount.value || !flock.value || suggestBoard.value) return null;
+  const day = connecticutDay(now.value);
+  const month = dateText(day, { month: 'long' });
+  const { on, hidden } = flock.value.board;
+  if (hidden && on) return { on: false, text: `Not shown on the ${month} leaderboard` };
+  if (!on) return { on, text: `Not on the ${month} leaderboard` };
+  const laid = flock.value.months[monthOf(day)]?.eggs ?? 0;
+  return { on, text: `On the ${month} leaderboard with ${laid || 'no'} egg${laid === 1 ? '' : 's'}${laid ? '' : ' yet'}` };
+});
 const cartonLabel = computed(() => {
   const full = Math.floor(eggCount.value / CARTON_SIZE);
   const eggs = `${eggCount.value} egg${eggCount.value === 1 ? '' : 's'}`;
@@ -183,7 +195,10 @@ const celebrate = (egg: string, flap: () => void) => {
 
 const showCare = (need: Need, { egg, refused }: CareResult) => {
   now.value = timeNow();
-  if (refused === 'asking') return notice();
+  if (refused === 'asking') {
+    news.value = `${hen.value?.name} is thinking about it.`;
+    return notice();
+  }
   if (refused === 'moving') {
     news.value = `${hen.value?.name} is settling in. One moment.`;
     return notice();
@@ -230,7 +245,30 @@ const EGG_REMARKS = [
 const GOLD_REMARKS = [
   'Solid gold? Gold-ish. Do not bite it.', 'You can see your face in it.', 'She would like some credit for this one.',
 ];
-const poke = (egg: string, event: MouseEvent) => {
+// What's known about the egg they're holding. Places in the whole collection, not in the carton.
+const firstInCarton = computed(() => eggCount.value - carton.value.length);
+const held = ref<number | null>(null);
+const dateText = (day: string, format: Intl.DateTimeFormatOptions) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { ...format, timeZone: 'UTC' });
+const aboutEgg = (at: number) => {
+  const color = hen.value!.eggs[at]!;
+  const day = hen.value!.eggDays[at] ?? null;
+  const name = `${color.charAt(0).toUpperCase()}${color.slice(1)} egg`;
+  const laid = day ? `laid ${dateText(day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` : 'laid before we kept track of days';
+  const counts = !onAccount.value ? "It's only in this browser, so it doesn't count on the leaderboard."
+    : at < flock.value!.brought ? "She laid it before you saved her, so it doesn't count on the leaderboard."
+      : `It counts toward ${day ? `${dateText(day, { month: 'long' })}'s` : 'the'} leaderboard.`;
+  return { name, laid, counts };
+};
+const heldEgg = computed(() => (held.value !== null && held.value >= firstInCarton.value && held.value < eggCount.value ? aboutEgg(held.value) : null));
+const eggLabel = (at: number) => {
+  const { name, laid } = aboutEgg(at);
+  return `${name}, ${laid}`;
+};
+
+const poke = (at: number, event: MouseEvent) => {
+  const egg = hen.value!.eggs[at]!;
+  held.value = at;
   // Nothing about what she's doing while she's asleep.
   const remarks = (egg === 'gold' ? GOLD_REMARKS : EGG_REMARKS)
     .filter(remark => remark !== news.value && !(roosting.value && /\bshe\b/i.test(remark)));
@@ -397,6 +435,9 @@ defineExpose({ root, portrait });
         </button>
       </div>
       <p class="small text-muted mb-2">{{ breed.name }} · {{ age }}<i v-if="onAccount" class="bi bi-cloud-check ms-1" role="img" aria-label="Saved to your account" title="Saved to your account"></i></p>
+      <button v-if="standing" type="button" class="btn btn-sm hen-standing mb-2" :class="{ on: standing.on }" @click="flip">
+        <i class="bi me-1" :class="standing.on ? 'bi-trophy-fill' : 'bi-trophy'" aria-hidden="true"></i>{{ standing.text }}
+      </button>
       <!-- Only what someone just did is read aloud, not everything she gets up to. -->
       <p class="hen-news small mb-3"><span aria-live="polite">{{ news }}</span><span v-if="!news">{{ pastime }}</span></p>
 
@@ -442,15 +483,18 @@ defineExpose({ root, portrait });
       <div class="hen-carton" role="group" :aria-label="`Egg carton: ${cartonLabel}`">
         <span v-for="slot in CARTON_SIZE" :key="slot" class="hen-cup">
           <button
-            v-if="carton[slot - 1]" type="button" class="hen-held"
-            :aria-label="`${carton[slot - 1]} egg`" @click="poke(carton[slot - 1]!, $event)"
+            v-if="carton[slot - 1]" type="button" class="hen-held" :class="{ chosen: heldEgg && held === firstInCarton + slot - 1 }"
+            :aria-label="eggLabel(firstInCarton + slot - 1)" @click="poke(firstInCarton + slot - 1, $event)"
           >
             <span class="hen-egg" :class="`hen-egg-${carton[slot - 1]}`"></span>
           </button>
         </span>
       </div>
 
-      <p class="small text-muted mt-2 mb-2">{{ cartonLabel }}</p>
+      <p class="small mt-2 mb-0" aria-live="polite">
+        <span v-if="heldEgg" class="hen-held-egg d-block mb-2"><strong>{{ heldEgg.name }}</strong>, {{ heldEgg.laid }}. {{ heldEgg.counts }}</span>
+      </p>
+      <p class="small text-muted mb-2">{{ cartonLabel }}<template v-if="!heldEgg && eggCount">. Tap an egg to see when she laid it.</template></p>
       <button v-if="canSave" type="button" class="btn btn-sm btn-primary w-100 mb-2" :disabled="saving" @click="saveHer">
         {{ saving ? 'Saving...' : `Save ${hen.name} to your account` }}
       </button>
@@ -597,7 +641,10 @@ defineExpose({ root, portrait });
   from { transform: translate(-50%, 0) scale(0.5); opacity: 1; }
   to { transform: translate(-50%, -32px) scale(1.5); opacity: 0; }
 }
+.hen-standing { padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #4b5563; font-size: 0.8rem; }
+.hen-standing.on { background: #fef3c7; color: #78350f; font-weight: 600; }
 .hen-held { width: 100%; height: 100%; border-radius: 50%; }
+.hen-held.chosen { box-shadow: 0 0 0 2px #fff; }
 /* Bigger than the egg, to be easy to tap. */
 .hen-laid { position: absolute; left: 38px; bottom: 0; width: 48px; height: 48px; animation: nudge 1.6s ease-in-out 1s infinite; }
 .hen-laid .hen-egg { width: 23px; height: 30px; }
