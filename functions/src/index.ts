@@ -8,6 +8,7 @@ import { maybeReopenSupportThread } from './threadHelpers';
 import { isRepeatRecipient, postAnnouncementToSupportThread } from './announcementHelpers';
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import { sendMembershipReminders } from './membershipReminders';
+import { sendPaymentThankYou } from './paymentThankYou';
 import { buildSharePage, CATEGORY_LABELS } from './sharePreview';
 import { siteLink } from './siteLinks';
 import type { MembershipRequest } from './shared-membership';
@@ -28,7 +29,7 @@ import {
   sendApprovalEmail,
   sendClaimReminderEmail,
   sendVerificationNudgeEmail,
-  sendMembershipReminderEmail,
+  sendMembershipEmail,
   sendAnnouncementEmail,
   sendVerificationEmail,
   sendLocalEmailSetNotification,
@@ -454,14 +455,23 @@ export const adminSendEmail = onCall(
 );
 
 // Admin callable: record a membership payment, comp or remove a farm's verification, or
-// undo the latest entry.
+// undo the latest entry. A payment can also thank the owner by email and support chat.
 export const updateMembership = onCall(
-  { enforceAppCheck: ENFORCE_APP_CHECK },
+  { secrets: [resendApiKey], enforceAppCheck: ENFORCE_APP_CHECK },
   async (request) => {
     if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Must be signed in.');
     const callerDoc = await db.collection('users').doc(request.auth.uid).get();
     if (callerDoc.data()?.isAdmin !== true) throw new HttpsError('permission-denied', 'Admin access required.');
-    return updateMembershipRecord(db, request.data as MembershipRequest, request.auth.uid);
+    const adminUid = request.auth.uid;
+    const data = request.data as MembershipRequest;
+    const { applied } = await updateMembershipRecord(db, data, adminUid);
+    // Only when newly saved, so a double click or a retry can't thank them twice.
+    if (!applied || data.action !== 'payment' || data.thankYou !== true) return { applied };
+    const resend = new Resend(resendApiKey.value());
+    const thankYou = await sendPaymentThankYou(
+      db, { slug: data.slug, entryId: data.entryId, adminUid }, (to, message) => sendMembershipEmail(to, message, resend)
+    );
+    return { applied, thankYou };
   }
 );
 
@@ -1576,7 +1586,7 @@ export const sweepMembershipReminders = onSchedule(
   { schedule: '0 10 * * *', timeZone: 'America/New_York', secrets: [resendApiKey], timeoutSeconds: 540 },
   async () => {
     const resend = new Resend(resendApiKey.value());
-    const result = await sendMembershipReminders(db, (to, message) => sendMembershipReminderEmail(to, message, resend));
+    const result = await sendMembershipReminders(db, (to, message) => sendMembershipEmail(to, message, resend));
     console.log('[sweepMembershipReminders] Done', result);
   }
 );

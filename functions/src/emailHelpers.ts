@@ -2,7 +2,7 @@ import { Resend } from 'resend';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as Handlebars from 'handlebars';
-import type { ReminderMessage } from './membershipReminders';
+import type { MemberMessage } from './memberMessages';
 import { siteLink } from './siteLinks';
 
 // Lets templates write {{siteLink "/inbox"}}.
@@ -444,11 +444,11 @@ export async function sendAnnouncementEmail(
   });
 }
 
-export async function sendMembershipReminderEmail(to: string, message: ReminderMessage, resend: Resend): Promise<void> {
+export async function sendMembershipEmail(to: string, message: MemberMessage, resend: Resend): Promise<void> {
   await sendOrThrow(resend, {
     from: 'CT Chickens <admin@ctchickens.com>',
     to,
     subject: message.subject,
-    html: renderTemplate('membership-reminder-body.html', { ...message }),
+    html: renderTemplate('membership-body.html', { ...message }),
   });
 }

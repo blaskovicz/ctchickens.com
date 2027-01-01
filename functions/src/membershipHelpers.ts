@@ -153,6 +153,8 @@ export function applyMembershipAction(
     reference: cleanText(request.reference, 'Reference'),
     periodStart: period.start,
     periodEnd: period.end,
+    // Filled in by sendPaymentThankYou once it has gone out.
+    ...(request.thankYou === true ? { thankYou: [] } : {}),
   };
   return {
     membership: { plan, comp: false, paidThrough: period.end, log: [...membership.log, entry] },

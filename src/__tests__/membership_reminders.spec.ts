@@ -1,4 +1,4 @@
-/** Renewal reminders, run against a small in-memory Firestore. No emulator needed. */
+/** Renewal reminders and payment thank-yous, run against a small in-memory Firestore. No emulator needed. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { postChat } = vi.hoisted(() => ({ postChat: vi.fn() }));
@@ -7,6 +7,8 @@ vi.mock('../../functions/src/announcementHelpers', () => ({ postAnnouncementToSu
 import { reminderChatText, reminderMessage, reminderToSend, sendMembershipReminders } from '../../functions/src/membershipReminders';
 import { renderTemplate } from '../../functions/src/emailHelpers';
 import { updateMembershipRecord } from '../../functions/src/membershipHelpers';
+import { sendPaymentThankYou, thankYouMessage } from '../../functions/src/paymentThankYou';
+import { memberChatText } from '../../functions/src/memberMessages';
 
 const DUE = '2027-01-17';
 const on = (day: string) => new Date(`${day}T15:00:00Z`);
@@ -57,7 +59,7 @@ describe('what it says', () => {
   });
 
   it('links to the farm page and inbox in the email', () => {
-    const html = renderTemplate('membership-reminder-body.html', { ...message('soon', '2026-12-27') });
+    const html = renderTemplate('membership-body.html', { ...message('soon', '2026-12-27') });
     expect(html).toContain('href="https://ctchickens.com/directory/pond-place"');
     expect(html).toMatch(/href="https:\/\/ctchickens\.com\/inbox"[^>]*>Send us a message/);
   });
@@ -66,6 +68,30 @@ describe('what it says', () => {
     expect(message('due', DUE).subject).toContain('up for renewal today');
     expect(message('due', '2027-01-20').subject).toContain('was up for renewal on January 17');
     expect(message('late', '2027-02-09').subject).toBe('Renew Pond Place by February 16 to keep your Verified badge');
+  });
+});
+
+describe('what the thank-you says', () => {
+  const thanks = (over = {}) => thankYouMessage({
+    slug: 'pond-place', businessName: 'Pond Place (Ruth F)', ownerName: 'Ruth Foster', amountCents: 2500, paidThrough: '2028-01-17', renewal: true, ...over,
+  });
+
+  it('confirms the amount and the new date', () => {
+    expect(thanks().subject).toBe('Your Pond Place membership is renewed');
+    expect(memberChatText(thanks())).toBe([
+      'Hi Ruth!',
+      "Thank you! We have received and recorded your $25 payment for your Pond Place membership renewal. You're all set through January 17, 2028.",
+      'Thank you for continuing to support our site!',
+      '[Open your farm page](https://ctchickens.com/directory/pond-place)',
+    ].join('\n\n'));
+  });
+
+  it("doesn't call a first payment a renewal", () => {
+    const first = thanks({ renewal: false, amountCents: 4950, ownerName: undefined });
+    expect(first.subject).toBe('Your Pond Place membership is active');
+    expect(first.firstName).toBe('there');
+    expect(first.lines[0]).toContain('your $49.50 payment for your Pond Place membership. You');
+    expect(first.lines[1]).toBe('Thank you for supporting our site!');
   });
 });
 
@@ -154,5 +180,57 @@ describe('sending', () => {
     expect(await sendMembershipReminders(db, email, on(DUE))).toEqual({ sent: 0, failed: 0 });
     await updateMembershipRecord(db, { slug: 'pond', entryId: 'p2', action: 'undo' }, 'zach', on('2026-12-28'));
     expect(await sendMembershipReminders(db, email, on('2026-12-28'))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  describe('thanking for a payment', () => {
+    const pay = { slug: 'pond', entryId: 'p2', action: 'payment', date: '2026-12-31', plan: 'founder', amountCents: 2500, method: 'paypal', thankYou: true } as const;
+    const record = (over = {}) => updateMembershipRecord(db, { ...pay, ...over }, 'zach', on('2026-12-31'));
+    const thank = (slug = 'pond') => sendPaymentThankYou(db, { slug, entryId: 'p2', adminUid: 'zach' }, email);
+    const entry = () => data['memberships/pond'].log.find((e: any) => e.id === 'p2');
+
+    it('emails and messages the owner, and notes it on the payment', async () => {
+      await record();
+      expect(entry().thankYou).toEqual([]); // until something gets through
+      expect(await thank()).toEqual(['email', 'chat']);
+      expect(email).toHaveBeenCalledWith('ruth@example.com', expect.objectContaining({ subject: 'Your Pond membership is renewed' }));
+      expect(postChat).toHaveBeenCalledWith(db, expect.objectContaining({
+        recipientUid: 'ruth', adminUid: 'zach', emailed: true, text: expect.stringContaining('all set through January 17, 2028'),
+      }));
+      expect(entry().thankYou).toEqual(['email', 'chat']);
+      expect(data['memberships/pond'].log).toHaveLength(2);
+      expect(data['memberships/pond'].paidThrough).toBe('2028-01-17');
+    });
+
+    it('says which one got through, and keeps the payment when neither does', async () => {
+      await record();
+      email.mockRejectedValue(new Error('down'));
+      expect(await thank()).toEqual(['chat']);
+      expect(postChat).toHaveBeenCalledWith(db, expect.objectContaining({ emailed: false }));
+      expect(entry().thankYou).toEqual(['chat']);
+
+      postChat.mockRejectedValue(new Error('down'));
+      expect(await thank()).toEqual([]);
+      expect(entry()).toMatchObject({ amountCents: 2500 });
+    });
+
+    it('keeps an undo that happens while it is sending', async () => {
+      await record();
+      email.mockImplementation(() => updateMembershipRecord(db, { slug: 'pond', entryId: 'p2', action: 'undo' }, 'zach', on('2026-12-31')));
+      await thank();
+      expect(entry()).toMatchObject({ undoneBy: 'zach', thankYou: ['email', 'chat'] });
+      expect(data['memberships/pond'].paidThrough).toBe(DUE);
+    });
+
+    it('sends nothing for a farm without an owner', async () => {
+      delete data['directory_members/pond'].account.ownerUid;
+      await record();
+      expect(await thank()).toEqual([]);
+      expect(email).not.toHaveBeenCalled();
+    });
+
+    it('leaves the entry alone when no thank-you was asked for', async () => {
+      await record({ thankYou: false });
+      expect(entry()).not.toHaveProperty('thankYou');
+    });
   });
 });

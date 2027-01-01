@@ -7,14 +7,14 @@ import AdminDenied from '../components/AdminDenied.vue';
 import { httpsCallable } from 'firebase/functions';
 import { METHOD_LABELS, formatDay, formatMoney } from '../membership-format';
 import {
-  useToast, BAlert, BBadge, BButton, BCard, BFormInput, BFormSelect, BModal, BSpinner
+  useToast, BAlert, BBadge, BButton, BCard, BFormCheckbox, BFormInput, BFormSelect, BModal, BSpinner
 } from 'bootstrap-vue-next';
 import { db, functions } from '../firebase';
 import {
   MEMBERSHIP_FIRST_YEAR, PLAN_RATE_CENTS, activeEntries, isRecordableDay, membershipState, paymentPeriod, todayInConnecticut
 } from '../shared-membership';
 import type {
-  Membership, MembershipLogEntry, MembershipPlan, MembershipRequest, MembershipState, PaymentMethod
+  Membership, MembershipLogEntry, MembershipPlan, MembershipRequest, MembershipState, PaymentMethod, ThankYouChannel
 } from '../shared-membership';
 
 // Everyone verified by hand before this page existed joined in the founding year.
@@ -24,6 +24,7 @@ interface FarmRow {
   slug: string;
   name: string;
   verified: boolean;
+  hasOwner: boolean;
   founderNumber: number | null;
   memberSince: number | null;
   membership: Membership | null;
@@ -60,6 +61,7 @@ const fetchData = async () => {
           slug: d.id,
           name: profile?.businessName || d.id,
           verified,
+          hasOwner: !!account.ownerUid,
           founderNumber: account.foundingMember ?? null,
           memberSince: account.memberSince ?? null,
           membership,
@@ -141,10 +143,14 @@ const entryTitle = (farm: FarmRow, entry: MembershipLogEntry) => {
     .some(e => e.type === 'payment' && e.recordedAt < entry.recordedAt);
   return paidBefore ? 'Rejoined' : 'First payment';
 };
+const thankYouLabel = (sent: ThankYouChannel[]) => {
+  if (!sent.length) return 'Thank-you not sent';
+  return sent.length === 2 ? 'Thank-you sent by email and chat' : `Thank-you sent by ${sent[0]} only`;
+};
 const latestEntryId = (farm: FarmRow) => activeEntries(farm.membership).slice(-1)[0]?.id;
 
 // --- Saving ---
-const updateMembership = httpsCallable<MembershipRequest, { applied: boolean }>(functions, 'updateMembership');
+const updateMembership = httpsCallable<MembershipRequest, { applied: boolean; thankYou?: ThankYouChannel[] }>(functions, 'updateMembership');
 const isSaving = ref(false);
 const saveError = ref('');
 
@@ -152,8 +158,11 @@ const save = async (request: MembershipRequest, done: string): Promise<boolean> 
   isSaving.value = true;
   saveError.value = '';
   try {
-    await updateMembership(request);
-    create?.({ body: done, variant: 'success' });
+    const { thankYou } = (await updateMembership(request)).data;
+    create?.({
+      body: thankYou ? `${done} ${thankYouLabel(thankYou)}.` : done,
+      variant: thankYou && thankYou.length < 2 ? 'warning' : 'success',
+    });
     await fetchData();
     return true;
   } catch (e: any) {
@@ -176,6 +185,7 @@ const blankForm = () => ({
   method: '' as PaymentMethod | '',
   reference: '',
   note: '',
+  thankYou: true,
 });
 const form = ref(blankForm());
 
@@ -186,7 +196,8 @@ const openRecord = (farm: FarmRow) => {
   form.value = blankForm();
   form.value.plan = farm.founderNumber ? 'founder' : farm.membership?.plan ?? '';
   // Backfilling: today is almost never the right date, so make the admin enter it.
-  if (farm.state === 'no-date') form.value.date = '';
+  // Old payments don't need a thank-you either.
+  if (farm.state === 'no-date') Object.assign(form.value, { date: '', thankYou: false });
   saveError.value = '';
   showRecord.value = true;
 };
@@ -199,6 +210,12 @@ watch([form, () => form.value.plan], ([, plan]) => {
 const dateOk = computed(() => isRecordableDay(form.value.date, today.value));
 const period = computed(() =>
   dateOk.value ? paymentPeriod(recordFarm.value?.membership?.paidThrough ?? null, form.value.date) : null);
+// Why a thank-you can't go out, or '' if it can
+const noThankYou = computed(() => {
+  if (!recordFarm.value?.hasOwner) return 'no one has claimed this farm yet';
+  if (period.value && period.value.end < today.value) return 'this payment has already run out';
+  return '';
+});
 const amountCents = computed(() => Math.round(Number(form.value.amount) * 100));
 const canRecord = computed(() =>
   dateOk.value && !!form.value.plan
@@ -207,13 +224,14 @@ const canRecord = computed(() =>
 const submitRecord = async () => {
   const farm = recordFarm.value;
   const { entryId, kind, date, plan, method, reference, note } = form.value;
+  const thankYou = form.value.thankYou && !noThankYou.value;
   if (!farm || !canRecord.value || !plan || isSaving.value) return;
   const base = { slug: farm.slug, entryId, date, plan, note };
   let ok = false;
   if (kind === 'comp') {
     ok = await save({ ...base, action: 'comp' }, `${farm.name} now has a free membership.`);
   } else if (method) {
-    ok = await save({ ...base, action: 'payment', amountCents: amountCents.value, method, reference }, `Payment recorded for ${farm.name}.`);
+    ok = await save({ ...base, action: 'payment', amountCents: amountCents.value, method, reference, thankYou }, `Payment recorded for ${farm.name}.`);
   }
   if (ok) showRecord.value = false;
 };
@@ -222,6 +240,8 @@ const submitRecord = async () => {
 const showConfirm = ref(false);
 const confirming = ref<{ farm: FarmRow; action: 'remove' | 'undo'; entryId: string } | null>(null);
 const confirmNote = ref('');
+const undoWasThanked = computed(() =>
+  !!confirming.value?.farm.membership?.log.find(e => e.id === confirming.value?.entryId)?.thankYou?.length);
 const openConfirm = (farm: FarmRow, action: 'remove' | 'undo') => {
   confirming.value = { farm, action, entryId: action === 'undo' ? latestEntryId(farm)! : crypto.randomUUID() };
   confirmNote.value = '';
@@ -331,6 +351,7 @@ const runImport = async () => {
                 <div v-if="entry.reference || entry.note" class="text-muted">
                   {{ [entry.reference && `Ref: ${entry.reference}`, entry.note].filter(Boolean).join(' · ') }}
                 </div>
+                <div v-if="entry.thankYou" class="text-muted" data-test="thank-you">{{ thankYouLabel(entry.thankYou) }}</div>
               </div>
               <div class="d-flex gap-3">
                 <BButton v-if="latestEntryId(farm)" size="sm" variant="link" class="p-0" @click="openConfirm(farm, 'undo')">Undo last entry</BButton>
@@ -381,6 +402,12 @@ const runImport = async () => {
           <label class="form-label small" for="m-note">Note (optional, only admins see it)</label>
           <BFormInput id="m-note" v-model="form.note" maxlength="500" />
         </div>
+        <BFormCheckbox v-if="form.kind === 'payment'" id="m-thanks" class="mb-3"
+          :model-value="form.thankYou && !noThankYou" :disabled="!!noThankYou"
+          @update:model-value="form.thankYou = !!$event">
+          Thank the owner by email and chat
+          <span v-if="noThankYou" class="text-muted">({{ noThankYou }})</span>
+        </BFormCheckbox>
         <p v-if="form.kind === 'payment' && period" class="small text-muted" data-test="period">
           Covers {{ formatDay(period.start) }} to {{ formatDay(period.end) }}.
           <strong v-if="recordFarm?.membership?.comp">This ends their free membership.</strong>
@@ -398,6 +425,7 @@ const runImport = async () => {
       <BAlert :model-value="!!saveError" variant="danger">{{ saveError }}</BAlert>
       <p v-if="confirming?.action === 'undo'">
         {{ confirming.farm.name }} goes back to how it was before this entry, including its badge. The entry stays in the history, marked as undone.
+        <strong v-if="undoWasThanked">They were already thanked for it, so let them know.</strong>
       </p>
       <template v-else-if="confirming">
         <p>{{ confirming.farm.name }} loses its badge, contact links and extra classified posts right away. Any paid time left is cleared. You can undo this.</p>
