@@ -9,6 +9,7 @@ import { isRepeatRecipient, postAnnouncementToSupportThread } from './announceme
 import { getMembershipSummaries, updateMembershipRecord } from './membershipHelpers';
 import { sendMembershipReminders } from './membershipReminders';
 import { buildSharePage, CATEGORY_LABELS } from './sharePreview';
+import { siteLink } from './siteLinks';
 import type { MembershipRequest } from './shared-membership';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -127,7 +128,7 @@ async function emailAdminsNewDraftIfRequired(
   const town = (draftData.profile?.town as string) || 'Unknown';
   const memberType = (draftData.profile?.memberType as string) || 'breeder';
   const ownerName = (userSnap?.data()?.displayName as string) || 'Unknown';
-  const reviewUrl = `https://ctchickens.com/#/directory/${slug}/edit`;
+  const reviewUrl = siteLink(`/directory/${slug}/edit`);
 
   try {
     await sendAdminDraftReviewEmail(
@@ -246,7 +247,7 @@ export const onDraftProfilePublished = onDocumentCreated(
 
     const firstName = displayName?.split(' ')[0] || 'there';
     const businessName = (data.snapshot?.profile?.businessName as string) || 'Your farm';
-    const profileUrl = `https://ctchickens.com/#/directory/${slug}`;
+    const profileUrl = siteLink(`/directory/${slug}`);
 
     // Check verified status from the live listing
     let isVerified = false;
@@ -513,7 +514,8 @@ export const setLocalEmail = onCall(
       .update(`${uid}:${email}:${ts}`)
       .digest('hex');
 
-    const verifyUrl = `https://ctchickens.com/#/verify-email?uid=${uid}&email=${encodeURIComponent(email)}&ts=${ts}&token=${token}`;
+    // After the "#", so the email address and token never reach server logs.
+    const verifyUrl = siteLink(`/verify-email#uid=${uid}&email=${encodeURIComponent(email)}&ts=${ts}&token=${token}`);
 
     await userRef.update({ pendingLocalEmail: email });
 
@@ -622,8 +624,8 @@ export const onDirectoryMemberUpdated = onDocumentUpdated(
 
     const slug = event.params.slug;
     const businessName = (after.profile?.businessName as string) || slug;
-    const profileUrl = `https://ctchickens.com/#/directory/${slug}`;
-    const editUrl = `https://ctchickens.com/#/directory/${slug}/edit`;
+    const profileUrl = siteLink(`/directory/${slug}`);
+    const editUrl = siteLink(`/directory/${slug}/edit`);
 
     let ownerEmail: string | null = null;
     let firstName = 'there';
@@ -670,7 +672,7 @@ export const onInquiryThreadCreated = onDocumentCreated(
     const type = data.type as string | undefined;
     const userUid = data.userUid as string;
     const userName = (data.userName as string) || '';
-    const inboxUrl = `https://ctchickens.com/#/inbox/${threadId}`;
+    const inboxUrl = siteLink(`/inbox/${threadId}`);
     const resend = new Resend(resendApiKey.value());
 
     if (type === 'support') {
@@ -703,7 +705,7 @@ export const onInquiryThreadCreated = onDocumentCreated(
       try {
         await sendSupportThreadAdminEmail(
           'admin@ctchickens.com',
-          { senderName, inboxUrl, adminInboxUrl: 'https://ctchickens.com/#/admin/inbox' },
+          { senderName, inboxUrl, adminInboxUrl: siteLink('/admin/inbox') },
           resend
         );
         console.log(`[onInquiryThreadCreated] Support admin email sent for thread ${threadId}`);
@@ -847,7 +849,7 @@ export const onDraftClassifiedCreated = onDocumentCreated(
     const location = (data.location as string) || 'Unknown';
     const title = (data.title as string) || '';
     const description = (data.description as string) || '';
-    const reviewUrl = `https://ctchickens.com/#/classified/${docId}`;
+    const reviewUrl = siteLink(`/classified/${docId}`);
 
     const resend = new Resend(resendApiKey.value());
     
@@ -958,7 +960,7 @@ export const onDraftClassifiedReviewAction = onDocumentCreated(
         const userEmail = resolveEmail(userDoc.data()!);
         if (!userEmail) return;
         const firstName = (userDoc.data()?.displayName as string || '').split(' ')[0] || 'there';
-        const classifiedUrl = `https://ctchickens.com/#/classified/${historyId}`;
+        const classifiedUrl = siteLink(`/classified/${historyId}`);
         const expiresAtStr = expiresAt.toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
         const title = snapshot?.title as string | undefined;
         await sendClassifiedApprovedEmail(userEmail, {
@@ -1107,7 +1109,7 @@ export const onClassifiedAction = onDocumentCreated(
               categoryLabel: CATEGORY_LABELS[category] || category,
               newExpiresAt: newExpiresAtStr,
               renewalsRemaining: maxRenewals - (renewalCount + 1),
-              classifiedUrl: `https://ctchickens.com/#/classified/${classifiedId}`,
+              classifiedUrl: siteLink(`/classified/${classifiedId}`),
               title: classified.title,
             }, resend);
             console.log(`[onClassifiedAction] Renewal email sent to ${userEmail} for ${classifiedId}`);
@@ -1198,7 +1200,7 @@ export const cloneExpiredClassified = onCall(
         if (userEmail) {
           const firstName = (userDoc.data()?.displayName as string || '').split(' ')[0] || 'there';
           const expiresAtStr = expiresAt.toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-          const classifiedUrl = `https://ctchickens.com/#/classified/${newRef.id}`;
+          const classifiedUrl = siteLink(`/classified/${newRef.id}`);
           await sendClassifiedApprovedEmail(userEmail, {
             firstName,
             categoryLabel: CATEGORY_LABELS[source.category] || source.category,
@@ -1281,7 +1283,7 @@ export const initiatePeerThread = onCall(
           const classifiedTitle = snap.data()?.title as string | undefined;
           if (classifiedTitle) linkLabel = classifiedTitle.length > 64 ? classifiedTitle.substring(0, 61) + '...' : classifiedTitle;
         } catch (e) { /* fall back */ }
-        const messageText = `I'm messaging you about your classified: [${linkLabel}](https://ctchickens.com/#/classified/${classifiedId})`;
+        const messageText = `I'm messaging you about your classified: [${linkLabel}](${siteLink(`/classified/${classifiedId}`)})`;
         await db.runTransaction(async (tx) => {
           const threadSnap = await tx.get(threadRef);
           const currentUnread = threadSnap.data()?.unreadCount?.[targetUid] || 0;
@@ -1322,7 +1324,7 @@ export const initiatePeerThread = onCall(
     }
 
     const firstMessageText = classifiedId
-      ? `I'm messaging you about your classified: [${classifiedTitle}](https://ctchickens.com/#/classified/${classifiedId})`
+      ? `I'm messaging you about your classified: [${classifiedTitle}](${siteLink(`/classified/${classifiedId}`)})`
       : `${callerName} started a conversation with you.`;
 
     const threadRef = db.collection('inquiry_threads').doc();
@@ -1357,7 +1359,7 @@ export const initiatePeerThread = onCall(
     if (callerEmail) {
       const resend = new Resend(resendApiKey.value());
       const callerFirstName = (callerDoc.data()?.displayName as string || '').split(' ')[0] || 'there';
-      const inboxUrl = `https://ctchickens.com/#/inbox/${threadRef.id}`;
+      const inboxUrl = siteLink(`/inbox/${threadRef.id}`);
       try {
         await sendPeerThreadInitiatorEmail(callerEmail, { firstName: callerFirstName, targetName, inboxUrl }, resend);
         console.log(`[initiatePeerThread] Initiator email sent to ${callerEmail}`);
@@ -1404,7 +1406,7 @@ export const sweepExpiredClassifieds = onSchedule(
             const firstName = (userDoc.data()?.displayName as string || '').split(' ')[0] || 'there';
             const category = (c.category as string) || 'iso';
             const expiresAtStr = (c.expires_at as Timestamp).toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-            const classifiedUrl = `https://ctchickens.com/#/classified/${d.id}`;
+            const classifiedUrl = siteLink(`/classified/${d.id}`);
             await sendClassifiedExpiredEmail(userEmail, {
               firstName,
               categoryLabel: CATEGORY_LABELS[category] || category,
@@ -1442,7 +1444,7 @@ export const sweepExpiredClassifieds = onSchedule(
           const firstName = (userDoc.data()?.displayName as string || '').split(' ')[0] || 'there';
           const category = (classified.category as string) || 'iso';
           const expiresAtStr = (classified.expires_at as Timestamp).toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-          const classifiedUrl = `https://ctchickens.com/#/classified/${classifiedDoc.id}`;
+          const classifiedUrl = siteLink(`/classified/${classifiedDoc.id}`);
           await sendClassifiedExpiryWarningEmail(userEmail, {
             firstName,
             categoryLabel: CATEGORY_LABELS[category] || category,
@@ -1617,7 +1619,7 @@ export const sweepUnreadThreadNotifications = onSchedule(
         const email = resolveEmail(userData);
         if (!email) continue;
 
-        const inboxUrl = `https://ctchickens.com/#/inbox/${threadDoc.id}`;
+        const inboxUrl = siteLink(`/inbox/${threadDoc.id}`);
 
         try {
           await threadDoc.ref.update({ [`lastNotifiedAt.${uid}`]: FieldValue.serverTimestamp() });
@@ -1717,7 +1719,7 @@ export const sendTestPushNotification = onCall(async (request) => {
     db,
     uid,
     { title: 'Test notification', body: 'If you can see this, push notifications are working!' },
-    'https://ctchickens.com/#/inbox',
+    siteLink('/inbox'),
     (msg) => getMessaging().sendEachForMulticast(msg)
   );
 
