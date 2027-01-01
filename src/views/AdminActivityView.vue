@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { BAlert, BBadge, BButton, BCard, BFormCheckbox, BFormInput, BFormSelect, BSpinner } from 'bootstrap-vue-next';
 import AdminDenied from '../components/AdminDenied.vue';
@@ -26,15 +27,30 @@ const showOptions = [
   { value: 'messages', text: 'Messages' },
 ];
 
+const route = useRoute();
+const router = useRouter();
 const store = useStore();
 const isAdmin = computed<boolean>(() => store.getters.isAdmin);
 
-const to = ref(todayInConnecticut());
-const from = ref(addDays(to.value, -30));
-const show = ref('');
+// The filters live in the address, so a view can be bookmarked or shared.
+const textFilter = (key: string, fallback: string) => computed({
+  get: () => (route.query[key] as string | undefined) ?? fallback,
+  // A cleared date stays in as empty. Dropping it would put the default back mid-typing.
+  set: value => router.replace({ query: { ...route.query, [key]: value || fallback ? value : undefined } }),
+});
+const checkFilter = (key: string) => computed({
+  get: () => route.query[key] === '1',
+  set: on => router.replace({ query: { ...route.query, [key]: on ? '1' : undefined } }),
+});
+const today = todayInConnecticut();
+const show = textFilter('show', '');
+const from = textFilter('from', addDays(today, -30));
+const to = textFilter('to', today);
+const photoOnly = checkFilter('photo');
+const canHavePhoto = computed(() => show.value !== 'payment' && show.value !== 'messages');
+const onePerPerson = checkFilter('one');
+// Not in the address: Google Analytics records addresses, and this is usually someone's name.
 const search = ref('');
-const photoOnly = ref(false);
-const onePerPerson = ref(false);
 const expandedDays = ref(new Set<string>());
 
 const activity = ref<Activity | null>(null);
@@ -72,7 +88,7 @@ const shownItems = computed(() => {
   const seen = new Set<string>();
   return [...(activity.value?.items ?? [])]
     .sort((a, b) => b.at - a.at)
-    .filter(i => (!show.value || i.kind === show.value) && (!photoOnly.value || i.hasPhoto) && matches(i.person, i.subject))
+    .filter(i => (!show.value || i.kind === show.value) && (!photoOnly.value || !canHavePhoto.value || i.hasPhoto) && matches(i.person, i.subject))
     .filter((i) => {
       if (!onePerPerson.value) return true;
       if (!i.personId || seen.has(i.personId)) return false;
@@ -83,7 +99,7 @@ const shownItems = computed(() => {
 
 const messageDays = computed(() => {
   // A day's messages have no photo and don't belong to one person.
-  if ((show.value && show.value !== 'messages') || photoOnly.value || onePerPerson.value) return [];
+  if ((show.value && show.value !== 'messages') || (photoOnly.value && canHavePhoto.value) || onePerPerson.value) return [];
   const days = new Map<string, MessageDay>();
   for (const c of activity.value?.conversations ?? []) {
     if (!matches(c.from, c.to)) continue;
@@ -149,12 +165,12 @@ const toggle = (day: string) => {
       </div>
 
       <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-        <BFormCheckbox id="a-photo" v-model="photoOnly">Has a photo</BFormCheckbox>
+        <BFormCheckbox v-if="canHavePhoto" id="a-photo" v-model="photoOnly">Has a photo</BFormCheckbox>
         <BFormCheckbox id="a-one" v-model="onePerPerson">One row per person</BFormCheckbox>
         <span v-if="activity" class="small text-muted ms-auto" aria-live="polite" data-test="count">{{ countLabel }}</span>
       </div>
 
-      <BAlert :model-value="!!loadError" variant="danger">{{ loadError }}</BAlert>
+      <BAlert :model-value="!!loadError" variant="danger" class="text-break">{{ loadError }}</BAlert>
       <BAlert :model-value="!rangeOk" variant="warning">Choose a start date, and an end date that isn't before it.</BAlert>
       <div v-if="isLoading" class="text-center py-5"><BSpinner variant="primary" /></div>
 

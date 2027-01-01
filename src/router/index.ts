@@ -155,6 +155,8 @@ const router = createRouter({
     if (to.name === 'directory' && from.name === 'directory' && from.query.tag) {
       return false;
     }
+    // Changing a filter only changes the query.
+    if (to.name === 'admin-activity' && from.name === 'admin-activity') return false;
         if (to.hash) {
       return { el: to.hash, behavior: 'smooth' };
     }
@@ -219,6 +221,7 @@ router.afterEach((to, from) => {
     if (to.query.tag) trackEvent('filter_by_tag', { tag: to.query.tag });
     return;
   }
+  if (to.name === 'admin-activity' && from.name === 'admin-activity') return;
   trackEvent('page_view', {
     page_path: to.fullPath,
     page_title: to.name?.toString() ?? to.path,

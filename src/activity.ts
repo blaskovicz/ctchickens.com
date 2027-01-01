@@ -21,7 +21,7 @@ export interface ActivityItem {
   person: string;
   subject: string; // the ad title or farm name
   link: string | null;
-  hasPhoto: boolean;
+  hasPhoto: boolean; // for a farm, a logo or a gallery photo
 }
 
 /** One person's side of one conversation on one day. The text of the messages is never kept. */
@@ -133,7 +133,7 @@ async function loadFarms(from: string, to: string): Promise<ActivityItem[]> {
         person: snapshot.draft_owner_uid ? '' : 'Admin',
         subject: snapshot.profile?.businessName || slug,
         link: `/directory/${slug}`,
-        hasPhoto: false,
+        hasPhoto: !!(snapshot.media?.logoUrl || snapshot.media?.galleryUrls?.length),
       };
     });
 }
