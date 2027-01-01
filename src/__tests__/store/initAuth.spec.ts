@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import store from '../../store';
+import router from '../../router';
 import { auth } from '../../firebase';
 import { getRedirectResult, onAuthStateChanged, signOut } from 'firebase/auth';
 import { setDoc } from 'firebase/firestore';
@@ -103,6 +104,27 @@ describe('initAuth Integration Test', () => {
     });
     await store.dispatch('initAuth');
     expect(store.state.authReady).toBe(true);
+  });
+
+  it('leaves a farm owner on the home page', async () => {
+    const user = { uid: 'owner' };
+    const push = vi.spyOn(router, 'push');
+    store.commit('SET_BREEDERS', [{ id: 'hilltop-hens', ownerUid: 'owner', status: 'published' }]);
+    store.commit('SET_LAST_FETCH', Date.now()); // so initAuth keeps the listing above
+    (getRedirectResult as any).mockResolvedValueOnce({ user });
+    (onAuthStateChanged as any).mockImplementation((_auth: any, callback: any) => {
+      setTimeout(() => callback(user));
+      return () => {};
+    });
+
+    await store.dispatch('initAuth');
+
+    expect(store.getters.myBreeders).toHaveLength(1);
+    expect(push).not.toHaveBeenCalled();
+
+    push.mockRestore();
+    store.commit('SET_BREEDERS', []);
+    store.commit('SET_LAST_FETCH', 0);
   });
 
   it('settles auth state correctly when NO redirect is detected (cold start)', async () => {
