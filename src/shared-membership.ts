@@ -19,6 +19,8 @@ export const PLAN_RATE_CENTS: Record<MembershipPlan, number> = {
 export const PAYMENT_METHODS = ['paypal', 'venmo', 'zelle', 'cash', 'other'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+export type ThankYouChannel = 'email' | 'chat';
+
 /** What the farm looked like before a log entry, so the entry can be undone exactly. */
 export interface MembershipSnapshot {
   plan: MembershipPlan | null;
@@ -43,6 +45,8 @@ export interface MembershipLogEntry {
   reference?: string;
   periodStart?: string;
   periodEnd?: string;
+  // How the owner was thanked. Empty if that was asked for and nothing got through.
+  thankYou?: ThankYouChannel[];
   // Set when the entry was undone. Entries are never deleted.
   undoneAt?: string;
   undoneBy?: string;
@@ -55,7 +59,7 @@ export interface MembershipReminder {
   sentAt: string; // ISO timestamp
 }
 
-/** memberships/{slug} — private; written only by updateMembership and sendMembershipReminders. */
+/** memberships/{slug} — private; written only by updateMembership and sweepMembershipReminders. */
 export interface Membership {
   plan: MembershipPlan | null;
   comp: boolean; // free, never expires
@@ -65,7 +69,7 @@ export interface Membership {
 }
 
 export type MembershipRequest = { slug: string; entryId: string; note?: string } & (
-  | { action: 'payment'; date: string; plan: MembershipPlan; amountCents: number; method: PaymentMethod; reference?: string }
+  | { action: 'payment'; date: string; plan: MembershipPlan; amountCents: number; method: PaymentMethod; reference?: string; thankYou?: boolean }
   | { action: 'comp'; date: string; plan: MembershipPlan }
   | { action: 'import'; memberSince: number }
   | { action: 'remove' }

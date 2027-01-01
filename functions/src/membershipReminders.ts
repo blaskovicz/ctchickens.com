@@ -9,18 +9,11 @@ import {
   todayInConnecticut,
 } from './shared-membership';
 import type { Membership, MembershipReminder } from './shared-membership';
-import { siteLink } from './siteLinks';
-import { postAnnouncementToSupportThread } from './announcementHelpers';
+import { farmNameOf, farmUrlOf, firstNameOf, memberChatText, sendToMember } from './memberMessages';
+import type { MemberMessage, SendMemberEmail } from './memberMessages';
 
 // A last reminder one week before the grace period runs out.
 const LATE_REMINDER_DAYS = MEMBERSHIP_GRACE_DAYS - 7;
-
-export interface ReminderMessage {
-  subject: string;
-  firstName: string;
-  lines: string[];
-  farmUrl: string;
-}
 
 /**
  * The reminder a farm should get today, or null. Each one goes out once per due date, and
@@ -51,9 +44,9 @@ export function reminderMessage(params: {
   founder: boolean;
   dueDate: string;
   today: string;
-}): ReminderMessage {
+}): MemberMessage {
   const { stage, slug, founder, dueDate, today } = params;
-  const farm = params.businessName.replace(/\s*\([^)]*\)\s*$/, '');
+  const farm = farmNameOf(params.businessName);
   const due = longDay(dueDate);
   const lastDay = longDay(addDays(dueDate, MEMBERSHIP_GRACE_DAYS));
   const price = `$${PLAN_RATE_CENTS[founder ? 'founder' : 'standard'] / 100}`;
@@ -63,18 +56,17 @@ export function reminderMessage(params: {
   return {
     // Named, so someone with two farms can tell the emails apart.
     subject: stage === 'late' ? `Renew ${farm} by ${lastDay} to keep your Verified badge` : `${farm} ${when}`,
-    firstName: params.ownerName.trim().split(/\s+/)[0] || 'there',
+    firstName: firstNameOf(params.ownerName),
     lines: [
       `The CT Chickens membership for ${farm} ${when}. ${renew}`,
       ...(stage === 'late' ? [`Please renew by ${lastDay} to keep your Verified badge.`] : []),
       'Sign in and open your farm page to pay by Venmo, PayPal or Zelle. If you already paid, thank you! We\'ll update your membership within 1–2 business days.',
     ],
-    farmUrl: siteLink(`/directory/${slug}`),
+    farmUrl: farmUrlOf(slug),
   };
 }
 
-export const reminderChatText = (m: ReminderMessage) =>
-  [`Hi ${m.firstName}!`, ...m.lines, `[Open your farm page](${m.farmUrl})`, 'Reply here if you need help.'].join('\n\n');
+export const reminderChatText = (m: MemberMessage) => `${memberChatText(m)}\n\nReply here if you need help.`;
 
 /**
  * Sends today's reminders by email and support chat. Each is recorded before it is sent, so
@@ -83,7 +75,7 @@ export const reminderChatText = (m: ReminderMessage) =>
  */
 export async function sendMembershipReminders(
   db: Firestore,
-  sendEmail: (to: string, message: ReminderMessage) => Promise<void>,
+  sendEmail: SendMemberEmail,
   now: Date = new Date()
 ): Promise<{ sent: number; failed: number }> {
   const today = todayInConnecticut(now);
@@ -132,34 +124,11 @@ export async function sendMembershipReminders(
       if (!claimed) continue;
       const { owner, ownerUid, reminder, adminUid, message } = claimed;
 
-      let emailed = false;
-      const email: string | undefined = owner.localEmail || owner.email;
-      if (email) {
-        try {
-          await sendEmail(email, message);
-          emailed = true;
-        } catch (err) {
-          console.error(`[sendMembershipReminders] Email failed for ${slug}`, err);
-        }
-      }
-
-      let chatted = false;
-      if (adminUid && adminUid !== ownerUid) {
-        try {
-          const admin = (await db.collection('users').doc(adminUid).get()).data();
-          await postAnnouncementToSupportThread(db, {
-            recipientUid: ownerUid,
-            recipientName: owner.displayName || 'User',
-            adminUid,
-            adminName: admin?.displayName || 'Site Support',
-            text: reminderChatText(message),
-            emailed,
-          });
-          chatted = true;
-        } catch (err) {
-          console.error(`[sendMembershipReminders] Chat failed for ${slug}`, err);
-        }
-      }
+      const { emailed, chatted } = await sendToMember(
+        db,
+        { ownerUid, owner, adminUid, message, chatText: reminderChatText(message), label: `[sendMembershipReminders] ${slug}:` },
+        sendEmail
+      );
 
       if (emailed || chatted) {
         sent++;

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { httpsCallable } from 'firebase/functions';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { functions, db, auth } from '../../firebase';
 import { todayInConnecticut, addYear } from '../../shared-membership';
@@ -48,6 +48,25 @@ describe.skipIf(!emulatorAvailable)('updateMembership', () => {
     expect(membership.log).toHaveLength(1);
     const { account } = (await getDoc(doc(db, 'directory_members', 'pond-place'))).data()!;
     expect(account).toMatchObject({ isVerified: true, memberSince: Number(today.slice(0, 4)), status: 'published' });
+  }, 30000);
+
+  it('thanks the owner by email and support chat, once, even when sent twice together', async () => {
+    const owner = await createTestUser('owner@example.com', 'Owner');
+    await seedTestBreeder('pond-place', { account: { ownerUid: owner.uid, isVerified: false } });
+    await createTestUser('admin@example.com', 'Admin', true);
+    await signInWithEmailAndPassword(auth, 'admin@example.com', 'password123');
+    const update = httpsCallable(functions, 'updateMembership');
+    // In the emulator, emails are written to a file instead of being sent.
+    const results = await Promise.all([1, 2].map(() => update({ ...payment, thankYou: true })));
+    expect(results.map(r => r.data)).toEqual(expect.arrayContaining([
+      { applied: true, thankYou: ['email', 'chat'] }, { applied: false },
+    ]));
+
+    const messages = await getDocs(collection(db, 'inquiry_threads', `support_${owner.uid}`, 'messages'));
+    expect(messages.docs.map(d => d.data().text)).toEqual([expect.stringContaining('We have received and recorded your $49 payment')]);
+    const membership = (await getDoc(doc(db, 'memberships', 'pond-place'))).data()!;
+    expect(membership.log).toHaveLength(1);
+    expect(membership.log[0].thankYou).toEqual(['email', 'chat']);
   }, 30000);
 
   it('refuses anyone who is not an admin', async () => {

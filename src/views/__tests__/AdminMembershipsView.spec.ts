@@ -115,4 +115,70 @@ describe('AdminMembershipsView', () => {
     await flushPromises();
     expect(w.text()).toContain('Record payments in date order.');
   });
+
+  describe('thanking the owner', () => {
+    const paid = (over = {}) => ({
+      id: 'newer', plan: 'standard', comp: false, paidThrough: '2099-01-17',
+      log: [{ id: 'p1', type: 'payment', date: '2026-12-01', amountCents: 4900, method: 'venmo', periodStart: '2026-12-01', periodEnd: '2099-01-17', note: '', before: {}, ...over }],
+    });
+    const openPayment = async (w: any, slug = 'newer') => {
+      await w.find(`[data-test="farm-${slug}"]`).findAll('button').find((b: any) => b.text() === 'Record payment')!.trigger('click');
+      await flushPromises();
+    };
+    const box = (w: any) => w.find('#m-thanks').element as HTMLInputElement;
+    const submit = async (w: any) => {
+      await w.find('#m-method').setValue('paypal');
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      return call.mock.calls[0]![0];
+    };
+
+    it('is on by default and can be turned off', async () => {
+      docs.directory_members = [listing('newer', { isVerified: true, ownerUid: 'ruth' })];
+      docs.memberships = [paid()];
+      const w = await mountView();
+      await openPayment(w);
+      expect(box(w).checked).toBe(true);
+      await w.find('#m-thanks').setValue(false);
+      expect(await submit(w)).toMatchObject({ thankYou: false });
+
+      call.mockClear();
+      await openPayment(w);
+      expect(await submit(w)).toMatchObject({ action: 'payment', thankYou: true });
+    });
+
+    it('is not offered for a farm nobody has claimed', async () => {
+      docs.memberships = [paid()];
+      const w = await mountView();
+      await openPayment(w);
+      expect(box(w).disabled).toBe(true);
+      expect(w.text()).toContain('no one has claimed this farm yet');
+      expect(await submit(w)).toMatchObject({ thankYou: false });
+    });
+
+    it('is off when filling in an old payment, and for one that already ran out', async () => {
+      docs.directory_members = [listing('newer', { isVerified: true, ownerUid: 'ruth' })];
+      const w = await mountView();
+      await openPayment(w);
+      expect(box(w).checked).toBe(false);
+      await w.find('#m-thanks').setValue(true);
+      await w.find('#m-date').setValue('2021-03-14');
+      expect(box(w).checked).toBe(false);
+      expect(w.text()).toContain('this payment has already run out');
+    });
+
+    it.each([
+      [['email', 'chat'], 'Thank-you sent by email and chat'],
+      [['chat'], 'Thank-you sent by chat only'],
+      [[], 'Thank-you not sent'],
+    ])('shows %j in the history', async (thankYou, text) => {
+      docs.memberships = [paid({ thankYou })];
+      const w = await mountView();
+      await button(w, 'History').trigger('click');
+      expect(w.find('[data-test="thank-you"]').text()).toBe(text);
+      await button(w, 'Undo last entry').trigger('click');
+      await flushPromises();
+      expect(w.text().includes('They were already thanked')).toBe(thankYou.length > 0);
+    });
+  });
 });
