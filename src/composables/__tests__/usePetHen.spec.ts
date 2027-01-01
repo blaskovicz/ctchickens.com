@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  careFor, currentCarton, inCarton, inGrass, isHenPage, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
+  careFor, currentCarton, inCarton, inGrass, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
   type Hen,
 } from '../usePetHen';
+import { isHenPage } from '../useLazyHen';
 import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
 
 const HOUR = 60 * 60 * 1000;

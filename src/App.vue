@@ -9,9 +9,7 @@
   import AuthButton from './components/AuthButton.vue';
   import ClaimBanner from './components/ClaimBanner.vue';
   import InquiryModal from './components/InquiryModal.vue';
-  import PetHen from './components/PetHen.vue';
-  import HenPicture from './components/HenPicture.vue';
-  import { isHenPage, usePetHen } from './composables/usePetHen';
+  import { isHenPage, useLazyHen } from './composables/useLazyHen';
   import { db, messaging } from './firebase';
   import { collection, query, where } from 'firebase/firestore';
   import { listen } from './firestoreReads';
@@ -23,7 +21,7 @@
 
   const router = useRouter();
   const route = useRoute();
-  const { hen, openCard: openHen } = usePetHen();
+  const { PetHen, keptHen } = useLazyHen();
   const user = computed(() => store.state.user);
   const isLoggedIn = computed(() => store.getters.isLoggedIn);
   const userData = computed(() => store.state.userData);
@@ -164,17 +162,8 @@
           <span class="d-inline d-sm-none">CT Chickens</span>
           <span class="d-none d-sm-inline">Connecticut Backyard Chickens</span>
         </router-link>
-        <!-- On phones she sits beside the menu button, on wider screens at the far end. -->
-        <button
-          v-if="hen && isHenPage(route.name)"
-          type="button"
-          class="hen-nav ms-auto me-2 me-lg-0 ms-lg-3 order-lg-last"
-          :aria-label="`Visit ${hen.name}`"
-          :title="`Visit ${hen.name}`"
-          @click="openHen"
-        >
-          <HenPicture :breed="hen.breed" />
-        </button>
+        <!-- PetHen puts her button in here. On phones it sits beside the menu button, on wider screens at the far end. -->
+        <span id="hen-nav" class="ms-auto order-lg-last" :class="{ 'hen-nav-held': keptHen && isHenPage(route.name) }"></span>
         <button class="navbar-toggler" type="button" @click="mobileNavOpen = true" aria-label="Open navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
@@ -333,7 +322,7 @@
     <router-view :key="$route.path" />
 
     <InquiryModal />
-    <PetHen />
+    <component :is="PetHen" v-if="PetHen" />
 
     <BModal
       v-model="showExternalLinkWarning"
@@ -357,11 +346,7 @@
               Owned and Operated by Zachary Joseph Auclair | 
               <router-link to="/legal" class="text-light ms-1" style="text-decoration: underline;">Site Terms Agreement</router-link>
             </small>
-            <div v-if="!hen && isHenPage(route.name)" class="mt-2">
-              <button type="button" class="btn btn-link btn-sm text-light p-0" @click="openHen">
-                Meet the hen
-              </button>
-            </div>
+            <div id="hen-footer"></div>
             <div class="mt-2" v-if="gitCommitHash">
               <a 
                 :href="`https://github.com/blaskovicz/ctchickens.com/commit/${gitCommitHash}`"
@@ -397,20 +382,9 @@
   .navbar { padding: 1rem 0; }
   .navbar-brand { font-size: 1.5rem; color: var(--primary-color) !important; }
   
-  .hen-nav {
-    width: 42px;
-    height: 42px;
-    padding: 5px;
-    border: 1px solid #dee2e6;
-    border-radius: 50%;
-    background: #dbeafe;
-  }
-  .hen-nav:hover { border-color: var(--primary-color); }
-  /* On the narrowest phones, leave room for the menu button. */
-  @media (max-width: 359.98px) {
-    .hen-nav { width: 34px; height: 34px; padding: 3px; margin-right: 4px !important; }
-    .navbar-brand { margin-right: 0.5rem; }
-  }
+  /* Room for the hen's button and its margin. Her own sizes are in PetHen.vue. */
+  @media (min-width: 992px) { .hen-nav-held { min-width: 42px; } }
+  @media (min-width: 1200px) { .hen-nav-held { min-width: 50px; } }
 
   .hero-section {
     background-image: url('/ct_backyard_chickens_2025.jpg');

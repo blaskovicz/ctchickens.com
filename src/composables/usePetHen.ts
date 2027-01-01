@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { breedOf, DEFAULT_BREED, isBreed, type BreedId, type EggColor } from '../henBreeds';
+import { HEN_KEY } from './useLazyHen';
 
 // The pet hen lives in this browser only. Nothing about her is sent to Firebase.
 
@@ -18,10 +19,6 @@ export const NEEDS: Need[] = ['food', 'water', 'love'];
 export const DEFAULT_NAME = 'Henrietta';
 export const MAX_NAME_LENGTH = 20;
 export const CARTON_SIZE = 12;
-
-// The pages she wanders. Never the inbox, forms, the flyer or admin.
-const BROWSING_PAGES = ['home', 'directory', 'breeder-profile', 'classifieds', 'classified-detail', 'resources'];
-export const isHenPage = (routeName: unknown) => BROWSING_PAGES.includes(String(routeName));
 
 // A full need runs out in a day and a half. Nothing bad happens at zero: she only gets grumpy.
 const HOUR = 60 * 60 * 1000;
@@ -116,7 +113,6 @@ export const nextTitle = (eggs: number): string | null => {
 export const currentCarton = (eggs: EggColor[]): EggColor[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
 
-const STORAGE_KEY = 'pet-hen';
 const COLORS: EggColor[] = ['brown', 'tan', 'white', 'cream', 'blue', 'green', 'gold'];
 
 export const parseSaved = (json: string | null): { hen: Hen | null; shooed: boolean } => {
@@ -138,7 +134,7 @@ export const parseSaved = (json: string | null): { hen: Hen | null; shooed: bool
 };
 
 const read = () => {
-  try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+  try { return localStorage.getItem(HEN_KEY); } catch { return null; }
 };
 
 const saved = parseSaved(read());
@@ -148,7 +144,7 @@ const cardOpen = ref(false);
 
 const save = () => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ hen: hen.value, shooed: shooed.value }));
+    localStorage.setItem(HEN_KEY, JSON.stringify({ hen: hen.value, shooed: shooed.value }));
   } catch { /* storage is off or full: she lasts until the page closes */ }
 };
 

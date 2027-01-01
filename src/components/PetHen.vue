@@ -4,10 +4,11 @@ import { useRoute } from 'vue-router';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, randomBreed, withArticle, type EggColor } from '../henBreeds';
+import { HEN_KEY, isHenPage } from '../composables/useLazyHen';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
-  currentCarton, inCarton, inGrass, isHenPage, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
+  currentCarton, inCarton, inGrass, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
   type Need,
 } from '../composables/usePetHen';
 
@@ -388,9 +389,15 @@ watch(cardOpen, async (open) => {
   }
 });
 
-const onStorage = (e: StorageEvent) => { if (e.key === 'pet-hen') refresh(); };
+const onStorage = (e: StorageEvent) => { if (e.key === HEN_KEY) refresh(); };
+
+// Her buttons outside the card, in the places App.vue keeps for them.
+const navSpot = ref<HTMLElement | null>(null);
+const footerSpot = ref<HTMLElement | null>(null);
 
 onMounted(() => {
+  navSpot.value = document.getElementById('hen-nav');
+  footerSpot.value = document.getElementById('hen-footer');
   window.addEventListener('storage', onStorage);
   waitToStroll(APPEARS_AFTER);
 });
@@ -407,6 +414,18 @@ onUnmounted(() => {
 
 <template>
   <div class="d-print-none">
+    <Teleport v-if="navSpot && hen && onHenPage" :to="navSpot">
+      <button
+        type="button" class="hen-nav me-2 me-lg-0 ms-lg-2"
+        :aria-label="`Visit ${hen.name}`" :title="`Visit ${hen.name}`" @click="openCard"
+      >
+        <HenPicture :breed="hen.breed" />
+      </button>
+    </Teleport>
+    <Teleport v-if="footerSpot && !hen && onHenPage" :to="footerSpot">
+      <button type="button" class="btn btn-link btn-sm text-light p-0 mt-2" @click="openCard">Meet the hen</button>
+    </Teleport>
+
     <!-- Keyboard and screen reader users have the link in the footer, which doesn't walk away. -->
     <div v-if="strolling" class="hen-path" aria-hidden="true">
       <div
@@ -523,6 +542,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.hen-nav {
+  display: block;
+  width: 42px;
+  height: 42px;
+  padding: 5px;
+  border: 1px solid #dee2e6;
+  border-radius: 50%;
+  background: #dbeafe;
+}
+.hen-nav:hover { border-color: var(--primary-color); }
+/* Just wide enough for the full menu: take as little of it as possible. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .hen-nav { width: 34px; height: 34px; padding: 3px; }
+}
+/* On the narrowest phones, leave room for the menu button. */
+@media (max-width: 359.98px) {
+  .hen-nav { width: 34px; height: 34px; padding: 3px; margin-right: 4px !important; }
+  :global(.navbar-brand) { margin-right: 0.5rem; }
+}
+
 /* Under the mobile menu (1040) and dialogs (1055). */
 .hen-path {
   position: fixed;
