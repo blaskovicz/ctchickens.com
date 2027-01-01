@@ -69,7 +69,7 @@
 
         <div id="privacy">
           <h1 class="mb-4 fw-bold">Privacy Policy</h1>
-          <p class="text-muted small mb-4 text-uppercase">Effective Date: December 9, 2026</p>
+          <p class="text-muted small mb-4 text-uppercase">Effective Date: January 1, 2027</p>
 
           <p>
             This Privacy Policy explains what information ctchickens.com ("the Site", "we") collects, the specific purposes we use it for, who it is shared with, and the choices you have. The Site is operated by Zachary Joseph Auclair.
@@ -103,7 +103,7 @@
               <li><strong>Security signals</strong> — we use Firebase App Check with Google reCAPTCHA Enterprise, which evaluates device and browser signals to confirm requests come from the real Site and not bots. Used only for fraud and abuse prevention.</li>
               <li><strong>Push notification token</strong> — if you turn on browser notifications, we store a device token so we can alert you to new messages. Used only for message notifications; you can turn notifications off in your profile or browser settings.</li>
               <li><strong>Account activity</strong> — the time of your last sign-in. Used for account security and to identify inactive accounts.</li>
-              <li><strong>Local browser storage</strong> — the Site stores a cached copy of the public directory and your notification preferences in your browser so pages load faster. This stays on your device.</li>
+              <li><strong>Local browser storage</strong> — the Site stores a cached copy of the public directory in your browser so pages load faster, along with your notification preferences and your pet hen, if you keep one. This stays on your device.</li>
             </ul>
           </section>
 

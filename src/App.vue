@@ -4,11 +4,12 @@
   import 'bootstrap/dist/js/bootstrap.bundle.min.js';
   import { useStore } from 'vuex';
   import { onMounted, watch, ref, computed, onUnmounted } from 'vue';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import { BApp, BOrchestrator, BModal, useToast, BBadge } from 'bootstrap-vue-next';
   import AuthButton from './components/AuthButton.vue';
   import ClaimBanner from './components/ClaimBanner.vue';
   import InquiryModal from './components/InquiryModal.vue';
+  import { isHenPage, useLazyHen } from './composables/useLazyHen';
   import { db, messaging } from './firebase';
   import { collection, query, where } from 'firebase/firestore';
   import { listen } from './firestoreReads';
@@ -19,6 +20,8 @@
   const gitCommitHash = import.meta.env.VITE_GIT_COMMIT_HASH || '';
 
   const router = useRouter();
+  const route = useRoute();
+  const { PetHen, keptHen } = useLazyHen();
   const user = computed(() => store.state.user);
   const isLoggedIn = computed(() => store.getters.isLoggedIn);
   const userData = computed(() => store.state.userData);
@@ -159,6 +162,8 @@
           <span class="d-inline d-sm-none">CT Chickens</span>
           <span class="d-none d-sm-inline">Connecticut Backyard Chickens</span>
         </router-link>
+        <!-- PetHen puts her button in here. On phones it sits beside the menu button, on wider screens at the far end. -->
+        <span id="hen-nav" class="ms-auto order-lg-last" :class="{ 'hen-nav-held': keptHen && isHenPage(route.name) }"></span>
         <button class="navbar-toggler" type="button" @click="mobileNavOpen = true" aria-label="Open navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
@@ -317,6 +322,7 @@
     <router-view :key="$route.path" />
 
     <InquiryModal />
+    <component :is="PetHen" v-if="PetHen" />
 
     <BModal
       v-model="showExternalLinkWarning"
@@ -340,6 +346,7 @@
               Owned and Operated by Zachary Joseph Auclair | 
               <router-link to="/legal" class="text-light ms-1" style="text-decoration: underline;">Site Terms Agreement</router-link>
             </small>
+            <div id="hen-footer"></div>
             <div class="mt-2" v-if="gitCommitHash">
               <a 
                 :href="`https://github.com/blaskovicz/ctchickens.com/commit/${gitCommitHash}`"
@@ -375,6 +382,10 @@
   .navbar { padding: 1rem 0; }
   .navbar-brand { font-size: 1.5rem; color: var(--primary-color) !important; }
   
+  /* Room for the hen's button and its margin. Her own sizes are in PetHen.vue. */
+  @media (min-width: 992px) { .hen-nav-held { min-width: 42px; } }
+  @media (min-width: 1200px) { .hen-nav-held { min-width: 50px; } }
+
   .hero-section {
     background-image: url('/ct_backyard_chickens_2025.jpg');
     background-size: cover;

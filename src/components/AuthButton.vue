@@ -46,7 +46,7 @@ const GROUP_URL = "https://www.facebook.com/groups/1465813350383274";
         >
         <i v-else class="bi bi-person-circle"></i>
         <span class="d-none d-md-inline">{{ user?.displayName?.split(' ')[0] }}</span>
-        <span v-if="userData?.isAdmin" class="badge bg-primary ms-1">Admin</span>
+        <span v-if="userData?.isAdmin" class="badge bg-primary ms-1 d-lg-none d-xl-inline-block">Admin</span>
       </button>
       <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" style="min-width: 220px;">
         <li><h6 class="dropdown-header text-dark fw-bold">{{ user?.displayName }}</h6></li>

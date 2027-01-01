@@ -9,6 +9,8 @@ import { trackEvent } from './firebase';
 window.addEventListener('error', (event) => {
   const target = event.target;
   if (target instanceof HTMLLinkElement || target instanceof HTMLScriptElement) {
+    // The pet hen isn't worth reloading the page for.
+    if (/\/PetHen-/.test(target instanceof HTMLLinkElement ? target.href : target.src)) return;
     const key = 'asset-error-reload';
     if (!sessionStorage.getItem(key)) {
       sessionStorage.setItem(key, '1');
