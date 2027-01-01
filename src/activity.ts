@@ -8,14 +8,16 @@ import { MEMBERSHIP_FIRST_YEAR, activeEntries, addDays, isValidDay, todayInConne
 import type { Membership } from './shared-membership';
 import type { InquiryThread } from './types';
 
-export type ActivityKind = 'ad-approved' | 'ad-rejected' | 'ad-renewed' | 'farm-published' | 'farm-updated' | 'payment';
+export type ActivityKind = 'ad-posted' | 'ad-rejected' | 'ad-renewed' | 'ad-reposted' | 'farm-published' | 'farm-updated' | 'payment';
 
 export interface ActivityItem {
   id: string;
   kind: ActivityKind;
-  day: string; // Connecticut calendar day
+  // The Connecticut day the member did it. Ads and farm changes are dated by when they were
+  // sent in, not when an admin got to them, so a slow review can't move them to another month.
+  day: string;
   at: number; // for sorting
-  personId: string | null; // null when an admin did it, so it never counts as a member's activity
+  personId: string | null; // null when an admin edited the live farm, so it isn't credited to the owner
   person: string;
   subject: string; // the ad title or farm name
   link: string | null;
@@ -57,9 +59,10 @@ const when = (timestamp: any) => {
 };
 
 async function loadAds(from: string, to: string): Promise<ActivityItem[]> {
-  const [reviews, actions] = await Promise.all([
-    during(collection(db, 'draft_classified_history'), 'draft_meta.archivedAt', from, to),
+  const [reviews, actions, live] = await Promise.all([
+    during(collection(db, 'draft_classified_history'), 'snapshot.created_at', from, to),
     during(collectionGroup(db, 'actions'), 'created_at', from, to),
+    during(collection(db, 'classifieds'), 'created_at', from, to),
   ]);
 
   const reviewed = reviews.docs.map((d): ActivityItem => {
@@ -67,8 +70,8 @@ async function loadAds(from: string, to: string): Promise<ActivityItem[]> {
     const approved = meta.status === 'approved';
     return {
       id: `review-${d.id}`,
-      kind: approved ? 'ad-approved' : 'ad-rejected',
-      ...when(meta.archivedAt),
+      kind: approved ? 'ad-posted' : 'ad-rejected',
+      ...when(snapshot.created_at),
       personId: meta.owner_uid,
       person: snapshot.display_name,
       subject: snapshot.title,
@@ -94,11 +97,28 @@ async function loadAds(from: string, to: string): Promise<ActivityItem[]> {
       };
     }));
 
-  return [...reviewed, ...renewed];
+  // Reposting an expired ad skips review, so it only shows up as a new live ad.
+  const reposted = live.docs
+    .filter(d => d.data().cloned_from)
+    .map((d): ActivityItem => {
+      const ad = d.data();
+      return {
+        id: `repost-${d.id}`,
+        kind: 'ad-reposted',
+        ...when(ad.created_at),
+        personId: ad.owner_uid,
+        person: ad.display_name,
+        subject: ad.title,
+        link: `/classified/${d.id}`,
+        hasPhoto: !!ad.image_url,
+      };
+    });
+
+  return [...reviewed, ...renewed, ...reposted];
 }
 
 async function loadFarms(from: string, to: string): Promise<ActivityItem[]> {
-  const history = await during(collection(db, 'draft_profile_history'), 'draft_meta.archivedAt', from, to);
+  const history = await during(collection(db, 'draft_profile_history'), 'draft_meta.updatedAt', from, to);
   return history.docs
     .filter(d => d.data().draft_meta.status === 'published')
     .map((d): ActivityItem => {
@@ -107,7 +127,7 @@ async function loadFarms(from: string, to: string): Promise<ActivityItem[]> {
         id: `farm-${d.id}`,
         // Records from before first_publish existed can't be told apart, so they show as updates.
         kind: meta.first_publish ? 'farm-published' : 'farm-updated',
-        ...when(meta.archivedAt),
+        ...when(meta.updatedAt),
         // Only drafts carry this. Without it, an admin edited the live page directly.
         personId: snapshot.draft_owner_uid ?? null,
         person: snapshot.draft_owner_uid ? '' : 'Admin',
@@ -119,28 +139,30 @@ async function loadFarms(from: string, to: string): Promise<ActivityItem[]> {
 }
 
 async function loadPayments(from: string, to: string): Promise<ActivityItem[]> {
-  const [memberships, farms] = await Promise.all([
-    readOnce(collection(db, 'memberships')),
-    readOnce(collection(db, 'directory_members')),
-  ]);
-  const farmBySlug = new Map(farms.docs.map(d => [d.id, d.data()]));
-  return memberships.docs.flatMap((d) => {
-    const farm = farmBySlug.get(d.id);
-    const name = farm?.profile?.businessName || d.id;
-    return activeEntries(d.data() as Membership)
-      .filter(entry => entry.type === 'payment' && entry.date >= from && entry.date <= to)
-      .map((entry): ActivityItem => ({
-        id: `payment-${entry.id}`,
-        kind: 'payment',
-        day: entry.date,
-        at: startOfDay(entry.date).getTime(),
-        personId: farm?.account?.ownerUid || `farm:${d.id}`,
-        person: name,
-        subject: `${name}, ${formatMoney(entry.amountCents!)}`,
-        link: farm ? `/directory/${d.id}` : null,
-        hasPhoto: false,
-      }));
-  });
+  const memberships = await readOnce(collection(db, 'memberships'));
+  const paid = memberships.docs
+    .map(d => ({
+      slug: d.id,
+      payments: activeEntries(d.data() as Membership).filter(e => e.type === 'payment' && e.date >= from && e.date <= to),
+    }))
+    .filter(({ payments }) => payments.length);
+
+  const perFarm = await Promise.all(paid.map(async ({ slug, payments }) => {
+    const farm = (await readOnce(doc(db, 'directory_members', slug))).data();
+    const name = farm?.profile?.businessName || slug;
+    return payments.map((entry): ActivityItem => ({
+      id: `payment-${entry.id}`,
+      kind: 'payment',
+      day: entry.date,
+      at: startOfDay(entry.date).getTime(),
+      personId: farm?.account?.ownerUid || `farm:${slug}`,
+      person: name,
+      subject: `${name}, ${formatMoney(entry.amountCents!)}`,
+      link: farm ? `/directory/${slug}` : null,
+      hasPhoto: false,
+    }));
+  }));
+  return perFarm.flat();
 }
 
 async function loadConversations(from: string, to: string): Promise<ConversationCount[]> {
@@ -174,7 +196,7 @@ async function loadConversations(from: string, to: string): Promise<Conversation
       at,
       from: startedIt ? starter : thread.breederName,
       to: startedIt ? thread.breederName : starter,
-      aboutAd: !!thread.classifiedId,
+      aboutAd: thread.type === 'peer', // these only start from an ad
       // A farm is on the receiving end of an inquiry, and can start a direct chat as itself.
       sentByFarm: thread.type === 'peer' ? startedIt && !!thread.senderFarmSlug : !startedIt,
       count: 1,

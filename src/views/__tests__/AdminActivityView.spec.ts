@@ -34,10 +34,10 @@ describe('AdminActivityView', () => {
   beforeEach(() => {
     loadActivity.mockReset().mockResolvedValue({
       items: [
-        item('feeders', 'ad-approved', '2027-01-09', 'Dana', { hasPhoto: true }),
-        item('coop', 'ad-approved', '2027-01-14', 'Dana', { hasPhoto: true }),
-        item('eggs', 'ad-approved', '2027-01-12', 'Lena', { hasPhoto: true }),
-        item('wanted', 'ad-approved', '2027-01-11', 'Owen'),
+        item('feeders', 'ad-posted', '2027-01-09', 'Dana', { hasPhoto: true }),
+        item('coop', 'ad-posted', '2027-01-14', 'Dana', { hasPhoto: true }),
+        item('eggs', 'ad-posted', '2027-01-12', 'Lena', { hasPhoto: true }),
+        item('wanted', 'ad-posted', '2027-01-11', 'Owen'),
         item('phones', 'ad-rejected', '2027-01-10', 'Cal', { hasPhoto: true }),
         item('Stone Ridge', 'farm-updated', '2027-01-08', 'Admin', { personId: null }),
       ],
@@ -56,10 +56,10 @@ describe('AdminActivityView', () => {
     expect(loadActivity).not.toHaveBeenCalled();
   });
 
-  it('lists everyone who posted an approved ad with a photo, once each', async () => {
+  it('lists everyone who posted an ad with a photo, once each', async () => {
     const w = await mountView();
     expect(people(w)).toEqual(['Dana', 'Lena', 'Owen', 'Cal', 'Dana', 'Admin']);
-    await w.find('#a-show').setValue('ad-approved');
+    await w.find('#a-show').setValue('ad-posted');
     await w.find('#a-photo').setValue(true);
     expect(people(w)).toEqual(['Dana', 'Lena', 'Dana']);
     await w.find('#a-one').setValue(true);
@@ -106,10 +106,10 @@ describe('AdminActivityView', () => {
     let answerOld!: (a: object) => void;
     loadActivity.mockReturnValueOnce(new Promise(r => { answerOld = r; }));
     await w.find('#a-to').setValue('2027-01-31');
-    loadActivity.mockResolvedValueOnce({ items: [item('new', 'ad-approved', '2027-01-02', 'New')], conversations: [] });
+    loadActivity.mockResolvedValueOnce({ items: [item('new', 'ad-posted', '2027-01-02', 'New')], conversations: [] });
     await w.find('#a-from').setValue('2027-01-01');
     await flushPromises();
-    answerOld({ items: [item('old', 'ad-approved', '2026-12-02', 'Old')], conversations: [] });
+    answerOld({ items: [item('old', 'ad-posted', '2026-12-02', 'Old')], conversations: [] });
     await flushPromises();
     expect(people(w)).toEqual(['New']);
   });

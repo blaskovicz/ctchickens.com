@@ -11,9 +11,11 @@ import { addDays, todayInConnecticut } from '../shared-membership';
 const ANALYTICS_URL = 'https://console.firebase.google.com/project/ct-chickens/analytics';
 
 const KINDS: Record<ActivityKind, { filter: string; label: string; icon: string }> = {
-  'ad-approved': { filter: 'Ads approved', label: 'Ad approved', icon: 'bi-tag' },
-  'ad-rejected': { filter: 'Ads rejected', label: 'Ad rejected', icon: 'bi-x-lg' },
+  'ad-posted': { filter: 'Ads posted', label: 'Ad posted', icon: 'bi-tag' },
+  // The nightly cleanup deletes these a week after they're rejected
+  'ad-rejected': { filter: 'Ads rejected (last 7 days)', label: 'Ad rejected', icon: 'bi-x-lg' },
   'ad-renewed': { filter: 'Ads renewed', label: 'Ad renewed', icon: 'bi-arrow-repeat' },
+  'ad-reposted': { filter: 'Ads reposted', label: 'Ad reposted', icon: 'bi-files' },
   'farm-published': { filter: 'Farms published', label: 'Farm published', icon: 'bi-shop' },
   'farm-updated': { filter: 'Farms updated', label: 'Farm updated', icon: 'bi-pencil' },
   payment: { filter: 'Payments', label: 'Membership payment', icon: 'bi-credit-card' },

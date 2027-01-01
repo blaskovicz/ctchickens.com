@@ -42,21 +42,24 @@ describe('the admin activity page', () => {
   });
 
   const asAdmin = () => signInWithEmailAndPassword(auth, 'admin@example.com', 'password123');
-  const review = (id: string, at: string, status: string, snapshot: object = {}) => seed(`draft_classified_history/${id}`, {
-    draft_meta: { status, archivedAt: new Date(at), owner_uid: dana },
-    snapshot: { owner_uid: dana, display_name: 'Dana', title: id, category: 'for_sale', ...snapshot },
+  /** Reviewed two days after it was posted. */
+  const review = (id: string, postedAt: string, status: string, snapshot: object = {}) => seed(`draft_classified_history/${id}`, {
+    draft_meta: { status, archivedAt: new Date(Date.parse(postedAt) + 2 * 86400000), owner_uid: dana },
+    snapshot: { created_at: new Date(postedAt), owner_uid: dana, display_name: 'Dana', title: id, category: 'for_sale', ...snapshot },
   });
 
   it('lists ads, farm changes and payments with who did them', async () => {
     await review('coop', '2026-06-10T16:00:00Z', 'approved', { image_url: 'https://x.test/a.jpg' });
     await review('phones', '2026-06-11T16:00:00Z', 'rejected');
+    await seed('classifieds/eggs', { owner_uid: dana, display_name: 'Dana', title: 'Eggs', status: 'active', image_url: 'https://x.test/b.jpg', cloned_from: 'old', created_at: new Date('2026-06-16T16:00:00Z') });
+    await seed('classifieds/coop', { owner_uid: dana, display_name: 'Dana', title: 'coop', status: 'active', created_at: new Date('2026-06-10T16:00:00Z') });
     await seed('classifieds/hay', { owner_uid: dana, display_name: 'Dana', title: 'Hay', status: 'active' });
     await seed('classifieds/hay/actions/a1', { action: 'renew', owner_uid: dana, created_at: new Date('2026-06-12T16:00:00Z') });
     await seed('classifieds/hay/actions/a2', { action: 'discard', owner_uid: dana, created_at: new Date('2026-06-13T16:00:00Z') });
 
     const farm = (id: string, meta: object, snapshot: object) => seed(`draft_profile_history/${id}`, {
       slug: 'stone-ridge',
-      draft_meta: { status: 'published', archivedAt: new Date('2026-06-14T16:00:00Z'), ...meta },
+      draft_meta: { status: 'published', updatedAt: new Date('2026-06-14T16:00:00Z'), archivedAt: new Date('2026-07-02T16:00:00Z'), ...meta },
       snapshot: { profile: { businessName: 'Stone Ridge' }, ...snapshot },
     });
     await farm('f1', { first_publish: true }, { draft_owner_uid: marcus });
@@ -76,13 +79,14 @@ describe('the admin activity page', () => {
       ['farm-f3', 'farm-updated', '2026-06-14', 'Admin', 'Stone Ridge', false],
       ['payment-p1', 'payment', '2026-06-15', 'Marcus', 'Stone Ridge, $49', false],
       ['renew-a1', 'ad-renewed', '2026-06-12', 'Dana', 'Hay', false],
-      ['review-coop', 'ad-approved', '2026-06-10', 'Dana', 'coop', true],
+      ['repost-eggs', 'ad-reposted', '2026-06-16', 'Dana', 'Eggs', true],
+      ['review-coop', 'ad-posted', '2026-06-10', 'Dana', 'coop', true],
       ['review-phones', 'ad-rejected', '2026-06-11', 'Dana', 'phones', false],
     ]);
     expect(items.find(i => i.id === 'farm-f3')!.personId).toBeNull();
   }, 30000);
 
-  it('uses Connecticut days, including both ends', async () => {
+  it('goes by the Connecticut day an ad was posted, even if it was approved the next month', async () => {
     await review('before', '2027-01-01T04:59:00Z', 'approved'); // 11:59pm Dec 31
     await review('first', '2027-01-01T05:00:00Z', 'approved');
     await review('last', '2027-02-01T04:59:00Z', 'approved'); // 11:59pm Jan 31
@@ -104,7 +108,7 @@ describe('the admin activity page', () => {
     await message('inq', 'm2', dana, day1);
     await message('inq', 'm3', marcus, day1);
     await message('inq', 'm4', marcus, day2);
-    await thread('peer', { type: 'peer', userUid: marcus, senderFarmSlug: 'stone-ridge', breederName: 'Dana', classifiedId: 'hay', peerParticipantNames: { [marcus]: 'Stone Ridge', [dana]: 'Dana' } });
+    await thread('peer', { type: 'peer', userUid: marcus, senderFarmSlug: 'stone-ridge', breederName: 'Dana', peerParticipantNames: { [marcus]: 'Stone Ridge', [dana]: 'Dana' } });
     await message('peer', 'm5', marcus, day1);
     await message('peer', 'm6', dana, day1);
     await thread('support_x', { type: 'support', userUid: dana, userName: 'Dana', breederName: 'Site Support' });
