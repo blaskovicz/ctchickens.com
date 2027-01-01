@@ -167,6 +167,28 @@ describe('PetHen', () => {
     expect(doing()).not.toBe('hen-idle');
   });
 
+  it('flies into her card from where she was tapped', async () => {
+    const flight: { onfinish?: () => void } = {};
+    const animate = vi.fn(() => flight);
+    (Element.prototype as any).animate = animate;
+    try {
+      await visit('/');
+      await wait(20_500);
+      await wrapper.find('.hen-walker').trigger('click');
+      await wait(1_000);
+      expect(animate).toHaveBeenCalledOnce();
+      expect(walking()).toBe(false);
+      expect(wrapper.find('.hen-flyer').exists()).toBe(true);
+      expect(wrapper.find('.hen-portrait').classes()).toContain('away');
+      flight.onfinish!();
+      await flushPromises();
+      expect(wrapper.find('.hen-flyer').exists()).toBe(false);
+      expect(wrapper.find('.hen-portrait').classes()).not.toContain('away');
+    } finally {
+      delete (Element.prototype as any).animate;
+    }
+  });
+
   it('can be petted again and again, until she makes a scene', async () => {
     const at = Date.now();
     const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: at, water: at, love: at }, eggs: [], lastEggDay: new Date().toDateString() };

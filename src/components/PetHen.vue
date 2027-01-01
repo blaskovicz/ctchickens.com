@@ -95,9 +95,42 @@ const tapHen = () => {
   cluck();
   trackEvent('hen_tapped');
   startleTimer = setTimeout(() => {
+    const from = walker.value?.getBoundingClientRect();
+    const mirrored = leftward.value;
     endStroll();
     openCard();
+    if (from) flyIn(from, mirrored);
   }, 900);
+};
+
+// She flaps up from where she was tapped and lands in her card, so it's clearly the same hen. The one
+// in the card stays hidden until then.
+const flyer = ref<{ mirrored: boolean } | null>(null);
+const flyerEl = ref<HTMLElement | null>(null);
+const portrait = ref<HTMLElement | null>(null);
+
+const flyIn = async (from: DOMRect, mirrored: boolean) => {
+  flyer.value = { mirrored };
+  await nextTick();
+  const el = flyerEl.value;
+  const spot = portrait.value;
+  const yard = spot?.parentElement;
+  if (!el?.animate || !spot || !yard || !card.value) {
+    flyer.value = null;
+    return;
+  }
+  // Offsets rather than its position on screen, because the card is still sliding in.
+  const x = card.value.offsetLeft + yard.offsetLeft + spot.offsetLeft;
+  const y = card.value.offsetTop + yard.offsetTop + spot.offsetTop;
+  const width = spot.offsetWidth;
+  const small = from.width / width;
+  el.style.width = `${width}px`;
+  const flight = el.animate([
+    { transform: `translate(${from.left}px, ${from.top}px) scale(${small})`, easing: 'ease-out' },
+    { transform: `translate(${(from.left + x) / 2}px, ${Math.min(from.top, y) - 50}px) scale(${(small + 1) / 2})`, easing: 'ease-in' },
+    { transform: `translate(${x}px, ${y}px) scale(1)` },
+  ], { duration: 750, fill: 'both' });
+  flight.onfinish = () => { flyer.value = null; };
 };
 
 // The name as well: until the first page opens, the path is already "/", so opening the home page
@@ -286,6 +319,7 @@ watch(cardOpen, async (open) => {
     card.value?.focus();
   } else {
     clearTimeout(actTimer);
+    flyer.value = null;
     returnFocusTo?.focus?.({ preventScroll: true });
     returnFocusTo = null;
     waitToStroll(APPEARS_AFTER);
@@ -326,6 +360,10 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="flyer" ref="flyerEl" class="hen-flyer" aria-hidden="true">
+      <div :class="{ 'hen-mirrored': flyer.mirrored }"><HenPicture :breed="breedId" doing="flap" /></div>
+    </div>
+
     <Transition name="hen-card">
       <section
         v-if="cardOpen && onHenPage"
@@ -340,7 +378,7 @@ onUnmounted(() => {
 
         <div class="hen-yard">
           <i v-if="hearts" :key="hearts" class="hen-heart bi bi-heart-fill" aria-hidden="true"></i>
-          <div class="hen-portrait" @click="hen ? lookAfter('love') : ownIdea()"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
+          <div ref="portrait" class="hen-portrait" :class="{ away: flyer }" @click="hen ? lookAfter('love') : ownIdea()"><HenPicture :key="actCount" :breed="breedId" :doing="act" /></div>
           <button
             v-if="grass.length" :key="grass.length" type="button" class="hen-laid"
             :aria-label="`Collect the ${grass[0]} egg`" @click="pickUp"
@@ -463,6 +501,16 @@ onUnmounted(() => {
   42%, 58% { transform: translateX(calc(50vw - 30px)); }
   100% { transform: translateX(calc(100vw + 10px)); }
 }
+
+.hen-flyer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 1036;
+}
+.hen-portrait.away { visibility: hidden; }
 
 .hen-card {
   position: fixed;
