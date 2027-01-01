@@ -30,6 +30,7 @@ async function mountView(isAdmin = true, address = '/admin/activity') {
   return wrapper;
 }
 type View = Awaited<ReturnType<typeof mountView>>;
+const dateWarning = (w: View) => w.text().includes('Choose a start date');
 const people = (w: View) => w.findAll('[data-test="item"] .fw-semibold').map(e => e.text());
 
 describe('AdminActivityView', () => {
@@ -100,12 +101,38 @@ describe('AdminActivityView', () => {
     await w.find('#a-from').setValue('2027-01-01');
     await flushPromises();
     expect(loadActivity).toHaveBeenLastCalledWith('2027-01-01', '2027-01-31');
+    expect(dateWarning(w)).toBe(false);
     loadActivity.mockClear();
     await w.find('#a-from').setValue('2027-02-01');
     await flushPromises();
     expect(loadActivity).not.toHaveBeenCalled();
-    expect(w.text()).toContain('Choose a start date');
+    expect(dateWarning(w)).toBe(true);
     expect(people(w)).toEqual([]);
+  });
+
+  it('leaves a cleared date empty instead of putting the default back', async () => {
+    const w = await mountView();
+    expect(dateWarning(w)).toBe(false);
+    loadActivity.mockClear();
+    await w.find('#a-from').setValue('');
+    await flushPromises();
+    expect((w.find('#a-from').element as HTMLInputElement).value).toBe('');
+    expect(dateWarning(w)).toBe(true);
+    expect(loadActivity).not.toHaveBeenCalled();
+  });
+
+  it.each(['Refresh', 'Reset filters'])('moves on to today with %s when left open overnight', async (name) => {
+    vi.useFakeTimers({ now: new Date('2027-01-31T20:00:00Z'), toFake: ['Date'] });
+    try {
+      const w = await mountView(true, '/admin/activity?show=ad-posted');
+      expect(loadActivity).toHaveBeenLastCalledWith('2027-01-01', '2027-01-31');
+      vi.setSystemTime(new Date('2027-02-01T20:00:00Z'));
+      await w.findAll('button').find(b => b.text() === name)!.trigger('click');
+      await flushPromises();
+      expect(loadActivity).toHaveBeenLastCalledWith('2027-01-02', '2027-02-01');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores a slow answer for dates that were since changed', async () => {
@@ -180,7 +207,7 @@ describe('AdminActivityView', () => {
     const w = await mountView(true, '/admin/activity?show=messages&photo=1&one=1');
     expect(w.find('#a-photo').exists()).toBe(false);
     expect(w.find('#a-one').exists()).toBe(false);
-    expect(w.find('[data-test="count"]').text()).toBe('1 result');
+    expect(w.find('[data-test="count"]').text()).toBe('1 day');
     expect(w.find('[data-test="messages"]').exists()).toBe(true);
     await w.find('#a-show').setValue('farm-updated');
     await flushPromises();
