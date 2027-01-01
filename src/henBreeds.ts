@@ -61,7 +61,8 @@ export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
 export const DEFAULT_BREED: BreedId = 'rhode-island-red';
 
 export const isBreed = (id: unknown): id is BreedId => BREED_IDS.includes(id as BreedId);
-export const breedOf = (id: BreedId): HenBreed => BREEDS[id];
+// A breed from a newer version of the site is drawn as the default until the page is reloaded.
+export const breedOf = (id: string): HenBreed => BREEDS[isBreed(id) ? id : DEFAULT_BREED];
 export const randomBreed = (roll = Math.random()): BreedId => BREED_IDS[Math.floor(roll * BREED_IDS.length)]!;
 export const nextBreed = (id: BreedId): BreedId => BREED_IDS[(BREED_IDS.indexOf(id) + 1) % BREED_IDS.length]!;
 export const withArticle = (name: string) => `${/^[AEIOU]/.test(name) ? 'An' : 'A'} ${name}`;

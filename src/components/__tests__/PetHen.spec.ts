@@ -309,6 +309,83 @@ describe('PetHen', () => {
       expect(doing()).toBe('hen-sleep');
     });
 
+    it('only walks once at a time, however long her card was open', async () => {
+      keep(false);
+      await visit('/');
+      await openCard();
+      const { trackEvent } = await import('../../firebase');
+      vi.mocked(trackEvent).mockClear();
+      const walks = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'hen_walked').length;
+      await wait(41_000); // well past when her first walk was due
+      await wrapper.find('.hen-close').trigger('click');
+      await flushPromises();
+      const way = wrapper.find('.hen-walker').classes();
+      expect(way).toContain('leaving');
+      await wait(6_000); // when the old timer would have tried again
+      expect(wrapper.find('.hen-walker').classes()).toEqual(way);
+      expect(walks()).toBe(0); // leaving her card doesn't count as one
+      await wrapper.find('.hen-walker').trigger('animationend');
+      await wait(60_000);
+      expect(walking()).toBe(false);
+    });
+
+    it('stays in if another tab has put her on the roost', async () => {
+      keep(false);
+      await visit('/');
+      await wait(10_000);
+      keep(true);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pet-hen' }));
+      await wait(60_000);
+      expect(walking()).toBe(false);
+    });
+
+    it('stays away from an out of date tab, and never touches the newer save', async () => {
+      const newer = '{"v":2,"hens":[{"name":"Dolly"},{"name":"Reba"}]}';
+      localStorage.setItem('pet-hen', newer);
+      await visit('/');
+      await wait(60_000);
+      expect(walking()).toBe(false);
+      wrapper.unmount();
+
+      // And when the newer save turns up while her card is open.
+      keep(false);
+      await visit('/');
+      await openCard();
+      localStorage.setItem('pet-hen', newer);
+      await button('Feed').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('.hen-card').exists()).toBe(false);
+      expect(localStorage.getItem('pet-hen')).toBe(newer);
+    });
+
+    it('can still be fed when the browser will not save', async () => {
+      keep(false);
+      await visit('/');
+      await openCard();
+      const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+      try {
+        for (const action of ['Feed', 'Water']) await button(action).trigger('click');
+        expect(wrapper.find('[aria-label="Feed, ready in 6h"]').exists()).toBe(true);
+        expect(wrapper.find('[aria-label="Water, ready in 3h"]').exists()).toBe(true);
+      } finally {
+        full.mockRestore();
+      }
+    });
+
+    it('counts walks, card visits and roosting separately from being shooed', async () => {
+      keep(false);
+      await visit('/');
+      const { trackEvent } = await import('../../firebase');
+      vi.mocked(trackEvent).mockClear();
+      await wait(20_500);
+      await wrapper.find('.hen-walker').trigger('click');
+      await wait(1_000);
+      await button('Time to roost for the night').trigger('click');
+      expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['hen_walked', { kept: true }], ['hen_tapped'], ['hen_card_opened', { from: 'walk', kept: true }], ['hen_roosted'],
+      ]);
+    });
+
     it('heads out when let off the roost', async () => {
       keep(true);
       await visit('/');

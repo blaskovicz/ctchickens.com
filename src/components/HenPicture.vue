@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { breedOf, type BreedId } from '../henBreeds';
+import { breedOf } from '../henBreeds';
 
 export type HenAct = 'idle' | 'walk' | 'peck' | 'flap' | 'look' | 'scratch' | 'ruffle' | 'eat' | 'drink' | 'sleep' | 'peek';
 
 const props = withDefaults(defineProps<{
-  breed: BreedId;
+  breed: string;
   doing?: HenAct;
 }>(), { doing: 'idle' });
 

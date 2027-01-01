@@ -1,18 +1,22 @@
 import { ref } from 'vue';
-import { breedOf, DEFAULT_BREED, isBreed, type BreedId, type EggColor } from '../henBreeds';
+import { breedOf, DEFAULT_BREED, type BreedId } from '../henBreeds';
 import { HEN_KEY } from './useLazyHen';
 
 // The pet hen lives in this browser only. Nothing about her is sent to Firebase.
 
 export type Need = 'food' | 'water' | 'love';
 
+// Breeds and egg colors are plain strings here, because a newer version of the site may have saved one
+// this code has never heard of. Any field this code doesn't know is carried along too.
 export interface Hen {
+  id: string;
+  adoptedAt: number; // ms
   name: string;
-  breed: BreedId;
+  breed: string;
   caredAt: Record<Need, number>; // when each need was last topped up, in ms
-  eggs: EggColor[];  // every egg she's laid, oldest first
+  eggs: string[];    // every egg she's laid, oldest first
   collected: number; // how many of those are in the carton; the rest are in the grass
-  lastEggDay: string | null;
+  lastEggDay: string | null; // YYYY-MM-DD, by this device's clock
 }
 
 export const NEEDS: Need[] = ['food', 'water', 'love'];
@@ -22,6 +26,7 @@ export const CARTON_SIZE = 12;
 
 // A full need runs out in a day and a half. Nothing bad happens at zero: she only gets grumpy.
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const RUNS_OUT_AFTER = 36 * HOUR;
 const CONTENT = 0.6;
 const GRUMPY = 0.2;
@@ -46,10 +51,20 @@ export const shortWait = (ms: number) => {
   return minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`;
 };
 
+// randomUUID is missing on older phones.
+const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+const dayOf = (at: number) => {
+  const date = new Date(at);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+};
+
 // She arrives a little hungry, so the first visit has something to do.
 export const newHen = (name: string, breed: BreedId, now = Date.now()): Hen => {
   const arrived = now - RUNS_OUT_AFTER * 0.65;
   return {
+    id: newId(),
+    adoptedAt: now,
     name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
     breed,
     caredAt: { food: arrived, water: arrived, love: arrived },
@@ -66,7 +81,7 @@ const GOLD_CHANCE = 0.04;
 export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.random()) => {
   if (readyIn(hen, need, now) > 0) return { hen, egg: null };
   const cared: Hen = { ...hen, caredAt: { ...hen.caredAt, [need]: now } };
-  const today = new Date(now).toDateString();
+  const today = dayOf(now);
   if (cared.lastEggDay === today || NEEDS.some(n => needLevel(cared, n, now) < CONTENT)) {
     return { hen: cared, egg: null };
   }
@@ -112,28 +127,60 @@ export const nextTitle = (eggs: number): string | null => {
 };
 
 // The carton being filled. A full one stays on show until the next egg.
-export const currentCarton = (eggs: EggColor[]): EggColor[] =>
+export const currentCarton = (eggs: string[]): string[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
 
-const COLORS: EggColor[] = ['brown', 'tan', 'white', 'cream', 'blue', 'green', 'gold'];
+// --- Saving ---
+// The rule: never save over something this code doesn't understand. An old tab can still be open after
+// the site changes, and must not wipe what a newer one saved.
+//
+// Raise this only for a change older code would get wrong, like a flock instead of one hen. A new breed,
+// egg color or field doesn't need it.
+export const SAVE_VERSION = 1;
 
-export const parseSaved = (json: string | null): { hen: Hen | null; shooed: boolean } => {
-  try {
-    const saved = JSON.parse(json ?? '{}');
-    const hen = saved?.hen;
-    const valid = typeof hen?.name === 'string'
-      && NEEDS.every(n => Number.isFinite(hen.caredAt?.[n]))
-      && Array.isArray(hen.eggs) && hen.eggs.every((e: EggColor) => COLORS.includes(e));
-    // Hens kept before there were breeds were all drawn as Rhode Island Reds.
-    const breed = isBreed(hen?.breed) ? hen.breed : DEFAULT_BREED;
-    // Eggs used to go straight into the carton.
-    const counted = Number.isInteger(hen?.collected) && hen.collected >= 0 && hen.collected <= hen.eggs?.length;
-    const collected = counted ? hen.collected : hen?.eggs?.length;
-    return { hen: valid ? { ...hen, breed, collected } : null, shooed: saved?.shooed === true };
-  } catch {
-    return { hen: null, shooed: false };
-  }
+interface Saved {
+  hen: Hen | null;
+  shooed: boolean;
+  extra: Record<string, unknown>; // fields this code doesn't know
+  newer: boolean;   // saved by a version of the site this code can't follow
+  damaged: boolean; // there was a hen, but she can't be read
+}
+
+const readDay = (day: unknown): string | null => {
+  if (typeof day !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  const at = Date.parse(day); // "Fri Jan 01 2027", before saves had versions
+  return Number.isNaN(at) ? null : dayOf(at);
 };
+
+const readHen = (hen: any, now: number): Hen | null => {
+  const readable = typeof hen?.name === 'string'
+    && NEEDS.every(n => Number.isFinite(hen.caredAt?.[n]))
+    && Array.isArray(hen.eggs) && hen.eggs.every((egg: unknown) => typeof egg === 'string');
+  if (!readable) return null;
+  const counted = Number.isInteger(hen.collected) && hen.collected >= 0 && hen.collected <= hen.eggs.length;
+  return {
+    ...hen,
+    // The rest fills in what the first hens were saved without.
+    id: typeof hen.id === 'string' ? hen.id : newId(),
+    adoptedAt: Number.isFinite(hen.adoptedAt) ? hen.adoptedAt : now - hen.eggs.length * DAY,
+    breed: typeof hen.breed === 'string' ? hen.breed : DEFAULT_BREED,
+    collected: counted ? hen.collected : hen.eggs.length,
+    lastEggDay: readDay(hen.lastEggDay),
+  };
+};
+
+export const parseSaved = (json: string | null, now = Date.now()): Saved => {
+  let saved: any = null;
+  try { saved = JSON.parse(json ?? 'null'); } catch { /* not readable, so the same as nothing saved */ }
+  const { v, hen: savedHen, shooed, ...extra } = saved && typeof saved === 'object' ? saved : {};
+  const newer = typeof v === 'number' && v > SAVE_VERSION;
+  const hen = newer ? null : readHen(savedHen, now);
+  return { hen, shooed: shooed === true, extra, newer, damaged: !newer && !hen && !!savedHen };
+};
+
+export const toSave = ({ hen, shooed, extra }: Pick<Saved, 'hen' | 'shooed' | 'extra'>) =>
+  JSON.stringify({ ...extra, v: SAVE_VERSION, hen, shooed });
 
 const read = () => {
   try { return localStorage.getItem(HEN_KEY); } catch { return null; }
@@ -143,18 +190,41 @@ const saved = parseSaved(read());
 const hen = ref<Hen | null>(saved.hen);
 const shooed = ref(saved.shooed);
 const cardOpen = ref(false);
+// This tab is out of date. She stays away, untouched, until the page is reloaded.
+const outdated = ref(saved.newer);
+let extra = saved.extra;
+let saveFailed = false;
 
 const save = () => {
+  const latest = read();
+  const found = parseSaved(latest);
+  if (found.newer) {
+    outdated.value = true;
+    return;
+  }
   try {
-    localStorage.setItem(HEN_KEY, JSON.stringify({ hen: hen.value, shooed: shooed.value }));
-  } catch { /* storage is off or full: she lasts until the page closes */ }
+    // Keep a copy, in case she can be rescued.
+    if (found.damaged) localStorage.setItem(`${HEN_KEY}-damaged`, latest!);
+    localStorage.setItem(HEN_KEY, toSave({ hen: hen.value, shooed: shooed.value, extra }));
+    saveFailed = false;
+  } catch {
+    saveFailed = true; // storage is off or full: she lasts until the page closes
+  }
 };
 
 // Another tab may have fed her since.
 const refresh = () => {
   const latest = read();
-  if (latest === null) return;
-  ({ hen: hen.value, shooed: shooed.value } = parseSaved(latest));
+  // After a failed save, what's stored is older than what's here.
+  if (latest === null || saveFailed) return;
+  const found = parseSaved(latest);
+  if (found.newer) {
+    outdated.value = true;
+    return;
+  }
+  hen.value = found.hen;
+  shooed.value = found.shooed;
+  extra = found.extra;
 };
 
 export function usePetHen() {
@@ -162,6 +232,7 @@ export function usePetHen() {
     hen,
     shooed,
     cardOpen,
+    outdated,
     refresh,
     openCard() {
       refresh();
@@ -172,7 +243,7 @@ export function usePetHen() {
       shooed.value = false;
       save();
     },
-    care(need: Need): EggColor | null {
+    care(need: Need): string | null {
       refresh();
       if (!hen.value) return null;
       const result = careFor(hen.value, need);
@@ -181,7 +252,7 @@ export function usePetHen() {
       return result.egg;
     },
     // Picks up the oldest egg in the grass.
-    collect(): EggColor | null {
+    collect(): string | null {
       refresh();
       const egg = hen.value && inGrass(hen.value)[0];
       if (!hen.value || !egg) return null;

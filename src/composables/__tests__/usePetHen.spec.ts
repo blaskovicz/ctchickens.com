@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-  careFor, currentCarton, inCarton, inGrass, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
+  careFor, currentCarton, inCarton, inGrass, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor, toSave,
   type Hen,
 } from '../usePetHen';
 import { isHenPage } from '../useLazyHen';
-import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
+import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId } from '../../henBreeds';
 
 const HOUR = 60 * 60 * 1000;
 const NOON = new Date(2027, 0, 4, 12).getTime();
@@ -85,11 +85,13 @@ describe('usePetHen', () => {
   it('keeps a hen saved before breeds, as a Rhode Island Red', () => {
     const { name, caredAt, lastEggDay } = newHen('Dolly', 'silkie', NOON);
     const old = { name, caredAt, lastEggDay, eggs: ['brown', 'gold'] };
-    expect(parseSaved(JSON.stringify({ hen: old })).hen).toEqual({ ...old, breed: 'rhode-island-red', collected: 2 });
+    expect(parseSaved(JSON.stringify({ hen: old }), NOON).hen).toEqual({
+      ...old, breed: 'rhode-island-red', collected: 2, id: expect.any(String), adoptedAt: NOON - 48 * HOUR,
+    });
   });
 
   it('shows a full carton until the next egg starts a new one', () => {
-    const eggs = (n: number): EggColor[] => Array(n).fill('brown');
+    const eggs = (n: number): string[] => Array(n).fill('brown');
     expect([0, 1, 12, 13, 24].map(n => currentCarton(eggs(n)).length)).toEqual([0, 1, 12, 1, 12]);
   });
 
@@ -105,9 +107,41 @@ describe('usePetHen', () => {
 
   it('starts over if what was saved is damaged', () => {
     const hen = newHen('Dolly', 'barred-rock', NOON);
-    expect(parseSaved(JSON.stringify({ hen, shooed: true }))).toEqual({ hen, shooed: true });
-    for (const bad of [null, '', 'null', '{', '{"hen":{"name":"Dolly"}}', JSON.stringify({ hen: { ...hen, eggs: ['purple'] } })]) {
-      expect(parseSaved(bad)).toEqual({ hen: null, shooed: false });
+    for (const bad of ['{"hen":{"name":"Dolly"}}', JSON.stringify({ hen: { ...hen, eggs: [7] } })]) {
+      expect(parseSaved(bad)).toMatchObject({ hen: null, newer: false, damaged: true });
     }
+    for (const nothing of [null, '', 'null', '{', '[]', '7', '{}']) {
+      expect(parseSaved(nothing)).toMatchObject({ hen: null, shooed: false, newer: false, damaged: false });
+    }
+  });
+
+  it('saves and reads back the same hen', () => {
+    const hen = cared(newHen('Dolly', 'barred-rock', NOON), NOON).hen;
+    const json = toSave({ hen, shooed: true, extra: {} });
+    expect(JSON.parse(json)).toMatchObject({ v: 1, hen: { adoptedAt: NOON, lastEggDay: '2027-01-04' } });
+    expect(parseSaved(json)).toMatchObject({ hen, shooed: true });
+  });
+
+  it('carries along breeds, colors and fields from a newer version', () => {
+    const future = {
+      v: 1, shooed: false, hat: 'bonnet',
+      hen: { ...newHen('Dolly', 'silkie', NOON), breed: 'easter-egger', eggs: ['purple'], collected: 1, age: 3 },
+    };
+    const found = parseSaved(JSON.stringify(future));
+    // A day later, so she takes it.
+    const fed = careFor(found.hen!, 'food', NOON + 24 * HOUR).hen;
+    expect(JSON.parse(toSave({ ...found, hen: fed }))).toEqual({
+      ...future, hen: { ...future.hen, caredAt: { ...future.hen.caredAt, food: NOON + 24 * HOUR } },
+    });
+    expect(breedOf('easter-egger').name).toBe('Rhode Island Red');
+  });
+
+  it('leaves a save it cannot follow alone', () => {
+    expect(parseSaved('{"v":2,"hens":[{"name":"Dolly"}]}')).toMatchObject({ hen: null, newer: true, damaged: false });
+  });
+
+  it('reads the day of the last egg the way it was first saved', () => {
+    const hen = { ...newHen('Dolly', 'silkie', NOON), lastEggDay: new Date(NOON).toDateString() };
+    expect(parseSaved(JSON.stringify({ hen })).hen!.lastEggDay).toBe('2027-01-04');
   });
 });

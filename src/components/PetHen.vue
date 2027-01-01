@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import HenPicture, { type HenAct } from './HenPicture.vue';
 import { trackEvent } from '../firebase';
-import { breedOf, nextBreed, randomBreed, withArticle, type EggColor } from '../henBreeds';
+import { breedOf, nextBreed, randomBreed, withArticle } from '../henBreeds';
 import { HEN_KEY, isHenPage } from '../composables/useLazyHen';
 import { cluck } from '../composables/useCluck';
 import {
@@ -19,8 +19,8 @@ const COMES_BACK_AFTER = 3 * 60_000;
 const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: when she last walked
 
 const route = useRoute();
-const { hen, shooed, cardOpen, refresh, openCard, adopt, care, collect, setShooed } = usePetHen();
-const onHenPage = computed(() => isHenPage(route.name));
+const { hen, shooed, cardOpen, outdated, refresh, openCard, adopt, care, collect, setShooed } = usePetHen();
+const onHenPage = computed(() => !outdated.value && isHenPage(route.name));
 
 // Whoever wanders in, until someone keeps her.
 const visitor = ref(randomBreed());
@@ -63,12 +63,17 @@ const waitToStroll = (delay: number) => {
   if (last !== null && !hen.value) return;
   const resting = last === null ? 0 : last + COMES_BACK_AFTER - Date.now();
   appearTimer = setTimeout(() => {
-    if (isBusy()) waitToStroll(TRY_AGAIN_AFTER);
-    else startStroll(Math.random() < 0.5);
+    // Things may have changed since this was set: she could be out already, or on the roost.
+    if (strolling.value || flyer.value || shooed.value || !onHenPage.value) return;
+    if (isBusy()) return waitToStroll(TRY_AGAIN_AFTER);
+    trackEvent('hen_walked', { kept: hen.value !== null });
+    startStroll(Math.random() < 0.5);
   }, Math.max(delay, resting));
 };
 
 const startStroll = (goLeft: boolean) => {
+  clearTimeout(appearTimer);
+  clearInterval(lookTimer);
   noteStroll();
   leftward.value = goLeft;
   strolling.value = true;
@@ -96,17 +101,22 @@ const lookDown = () => {
   const el = walker.value;
   if (!el) return;
   const box = el.getBoundingClientRect();
-  const y = box.top + box.height / 2;
-  overControl.value = [0.1, 0.5, 0.9].some(part =>
-    document.elementsFromPoint(box.left + box.width * part, y).some(under => {
+  const parts = [0.1, 0.5, 0.9];
+  overControl.value = parts.some(across => parts.some(down =>
+    document.elementsFromPoint(box.left + box.width * across, box.top + box.height * down).some(under => {
       const control = under.closest(CONTROLS);
       return control !== null && !el.contains(control) && control.getBoundingClientRect().height < SMALL;
     })
-  );
+  ));
   if (leaving.value) return;
   // She stops for a peck halfway, to match the pause in the stroll animation.
   const progress = (box.left + box.width / 2) / window.innerWidth;
   pecking.value = Math.abs(progress - 0.5) < 0.02;
+};
+
+const openFrom = (from: 'walk' | 'top_bar' | 'footer') => {
+  trackEvent('hen_card_opened', { from, kept: hen.value !== null });
+  openCard();
 };
 
 const tapHen = () => {
@@ -118,7 +128,7 @@ const tapHen = () => {
     const from = walker.value?.getBoundingClientRect();
     const mirrored = leftward.value;
     endStroll();
-    openCard();
+    openFrom('walk');
     if (from) flyIn(from, mirrored);
   }, 900);
 };
@@ -195,7 +205,7 @@ const hopDown = async (hurry: boolean) => {
 
 // The name as well: until the first page opens, the path is already "/", so opening the home page
 // wouldn't count as a change.
-watch([() => route.name, () => route.path], () => {
+watch([() => route.name, () => route.path, outdated], () => {
   if (!onHenPage.value) {
     endStroll();
     cancelFlight();
@@ -248,11 +258,10 @@ const roosting = computed(() => hen.value !== null && shooed.value);
 const perched = computed(() => roosting.value && act.value !== 'eat' && act.value !== 'drink');
 const notice = () => doSomething(roosting.value ? 'peek' : 'look');
 
-// What just happened, then what she needs, then what she's up to.
+// What she needs, or else what she's up to. What just happened (news) goes ahead of this.
 const find = ref('');
-const status = computed(() => {
+const pastime = computed(() => {
   if (!hen.value) return '';
-  if (news.value) return news.value;
   if (grass.value.length) return "There's an egg in the grass for you.";
   if (!isContent(hen.value, now.value)) return moodOf(hen.value, now.value);
   if (roosting.value) return `${hen.value.name} is asleep. Mostly.`;
@@ -370,7 +379,7 @@ const EGG_REMARKS = [
 const GOLD_REMARKS = [
   'Solid gold? Gold-ish. Do not bite it.', 'You can see your face in it.', 'She would like some credit for this one.',
 ];
-const poke = (egg: EggColor, event: MouseEvent) => {
+const poke = (egg: string, event: MouseEvent) => {
   // Nothing about what she's doing while she's asleep.
   const remarks = (egg === 'gold' ? GOLD_REMARKS : EGG_REMARKS)
     .filter(remark => remark !== news.value && !(roosting.value && /\bshe\b/i.test(remark)));
@@ -393,7 +402,7 @@ const shoo = () => {
 const toggleWandering = () => {
   if (!shooed.value) {
     setShooed(true);
-    trackEvent('hen_shooed');
+    trackEvent('hen_roosted');
     news.value = "She's on the roost until you let her out. Visit her at the top of the page.";
     doSomething('flap');
     return;
@@ -462,13 +471,13 @@ onUnmounted(() => {
     <Teleport v-if="navSpot && hen && onHenPage" :to="navSpot">
       <button
         type="button" class="hen-nav me-2 me-lg-0 ms-lg-2" :class="{ night: roosting }"
-        :aria-label="`Visit ${hen.name}`" :title="`Visit ${hen.name}`" @click="openCard"
+        :aria-label="`Visit ${hen.name}`" :title="`Visit ${hen.name}`" @click="openFrom('top_bar')"
       >
         <HenPicture :breed="hen.breed" :doing="roosting ? 'sleep' : 'idle'" />
       </button>
     </Teleport>
     <Teleport v-if="footerSpot && !hen && onHenPage" :to="footerSpot">
-      <button type="button" class="btn btn-link btn-sm text-light p-0 mt-2" @click="openCard">Meet the hen</button>
+      <button type="button" class="btn btn-link btn-sm text-light p-0 mt-2" @click="openFrom('footer')">Meet the hen</button>
     </Teleport>
 
     <!-- Keyboard and screen reader users have the link in the footer, which doesn't walk away. -->
@@ -541,7 +550,8 @@ onUnmounted(() => {
         <div v-else class="p-3">
           <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
           <p class="small text-muted mb-2">{{ breed.name }}</p>
-          <p class="hen-news small mb-3" aria-live="polite">{{ status }}</p>
+          <!-- Only what someone just did is read aloud, not everything she gets up to. -->
+          <p class="hen-news small mb-3"><span aria-live="polite">{{ news }}</span><span v-if="!news">{{ pastime }}</span></p>
 
           <div class="hen-needs mb-3">
             <div v-for="need in NEEDS" :key="need">
@@ -632,7 +642,7 @@ onUnmounted(() => {
 }
 .hen-walker.leftward { animation-direction: reverse; }
 .hen-walker.leaving { animation: leave var(--time) linear forwards; }
-.hen-walker:hover, .hen-walker.startled { animation-play-state: paused; }
+.hen-walker.startled { animation-play-state: paused; }
 .hen-walker.over-control { pointer-events: none; }
 .hen-mirrored { transform: scaleX(-1); }
 
@@ -804,8 +814,8 @@ onUnmounted(() => {
   border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
   box-shadow: inset -3px -4px 5px rgba(0, 0, 0, 0.18);
   animation: lay 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: #d9a273; /* brown, and any color this version doesn't know */
 }
-.hen-egg-brown { background: #d9a273; }
 .hen-egg-tan { background: #ecc9a3; }
 .hen-egg-white { background: #fbfaf6; }
 .hen-egg-cream { background: #f3e6cb; }
