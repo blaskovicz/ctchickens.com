@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { useStore } from 'vuex';
+import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import HenPicture from './HenPicture.vue';
+import { db, functions, trackEvent } from '../firebase';
+import { readOnce } from '../firestoreReads';
+import { connecticutDay, monthOf, type BoardRow } from '../shared-flock';
+import { CARTON_SIZE, placesOf, timeNow, usePetHen } from '../composables/usePetHen';
+
+// This month's leaderboard, on the back of her card.
+const SHOWN = 10;
+const RANKED_FROM = 3; // fewer hens than this isn't a competition yet
+
+const store = useStore();
+const { hen, flock, onAccount, setBoard } = usePetHen();
+
+const month = monthOf(connecticutDay(timeNow()));
+const monthName = new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+
+type Row = BoardRow & { id: string };
+const rows = ref<Row[]>([]);
+const reading = ref<'busy' | 'done' | 'failed'>('busy');
+const busy = ref(false);
+const problem = ref('');
+
+const places = computed(() => placesOf(rows.value));
+const board = computed(() => flock.value?.board);
+const mine = computed(() => flock.value?.months[month]?.eggs ?? 0);
+const listed = computed(() => rows.value.some(row => row.id === board.value?.id));
+const isAdmin = computed(() => store?.getters.isAdmin === true);
+
+const load = async () => {
+  try {
+    const found = await readOnce(query(
+      collection(db, 'hen_boards', month, 'hens'), orderBy('eggs', 'desc'), orderBy('gold', 'desc'), limit(SHOWN)
+    ));
+    rows.value = found.docs.map(row => ({ id: row.id, ...(row.data() as BoardRow) }));
+    reading.value = 'done';
+  } catch {
+    reading.value = 'failed';
+  }
+};
+
+const change = async (on: boolean) => {
+  busy.value = true;
+  problem.value = '';
+  const answer = await setBoard(on);
+  if (!answer) problem.value = "That didn't go through. Try again in a moment.";
+  else if (on) trackEvent('hen_board_joined');
+  await load();
+  busy.value = false;
+};
+
+// Admins only, for a name that shouldn't be up there. The server checks.
+const hide = async (row: Row) => {
+  if (!window.confirm(`Hide ${row.name} from the leaderboard for good?`)) return;
+  busy.value = true;
+  problem.value = '';
+  try {
+    await httpsCallable(functions, 'hideHen')({ month, id: row.id });
+  } catch {
+    problem.value = `Couldn't hide ${row.name}.`;
+  }
+  await load();
+  busy.value = false;
+};
+
+onMounted(() => {
+  trackEvent('hen_board_opened', { saved: onAccount.value });
+  load();
+});
+</script>
+
+<template>
+  <div>
+    <h2 class="h5 fw-bold mb-0">{{ monthName }}'s eggs</h2>
+    <p class="small text-muted mb-3">It starts over on the 1st.</p>
+
+    <p v-if="reading === 'busy'" class="small text-muted" role="status">Counting eggs...</p>
+    <p v-else-if="reading === 'failed'" class="small">The leaderboard wouldn't load. Flip the card and try again.</p>
+    <p v-else-if="!rows.length" class="small mb-3">Nobody's on the board yet this month.</p>
+    <template v-else>
+      <p v-if="rows.length < RANKED_FROM" class="small mb-2">
+        {{ rows.length === 1 ? `${rows[0]!.name} has the yard to herself this month.` : `Just ${rows[0]!.name} and ${rows[1]!.name} so far this month.` }}
+      </p>
+      <ol class="hen-rows list-unstyled mb-3">
+        <li v-for="(row, i) in rows" :key="row.id" class="hen-row" :class="{ mine: row.id === board?.id }">
+          <span v-if="rows.length >= RANKED_FROM" class="hen-place">{{ places[i] }}</span>
+          <span class="hen-face"><HenPicture :breed="row.breed" /></span>
+          <span class="flex-grow-1 text-break">
+            {{ row.name }}
+            <i v-if="row.eggs >= CARTON_SIZE" class="bi bi-award-fill hen-carton-done" role="img" aria-label="Filled a carton" title="Filled a carton"></i>
+          </span>
+          <span class="text-nowrap">
+            <span v-if="row.gold" class="hen-gold me-1" role="img" :aria-label="`${row.gold} gold, out of`" :title="`${row.gold} gold`"></span>
+            {{ row.eggs }} <span class="visually-hidden">egg{{ row.eggs === 1 ? '' : 's' }}</span>
+          </span>
+          <button v-if="isAdmin" type="button" class="btn btn-link btn-sm text-danger p-0" :disabled="busy" :aria-label="`Hide ${row.name}`" @click="hide(row)">Hide</button>
+        </li>
+      </ol>
+    </template>
+
+    <p v-if="problem" class="small text-danger mb-2" role="alert">{{ problem }}</p>
+
+    <template v-if="onAccount && board && hen">
+      <template v-if="board.on">
+        <p v-if="board.hidden" class="small mb-2">{{ hen.name }} isn't being shown. If that seems wrong, send us a support message.</p>
+        <p v-else-if="!listed && reading === 'done'" class="small mb-2">
+          {{ mine ? `${hen.name} has ${mine} egg${mine === 1 ? '' : 's'} so far this month.` : `${hen.name} shows up here with her first egg this month.` }}
+        </p>
+        <button type="button" class="btn btn-sm btn-outline-secondary w-100" :disabled="busy" @click="change(false)">Take {{ hen.name }} off the board</button>
+      </template>
+      <template v-else>
+        <p class="small mb-2">Anyone can see her name, breed and eggs. They won't see yours.</p>
+        <button type="button" class="btn btn-sm btn-primary w-100" :disabled="busy" @click="change(true)">Put {{ hen.name }} on the board</button>
+      </template>
+    </template>
+    <slot v-else></slot>
+  </div>
+</template>
+
+<style scoped>
+.hen-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.hen-row.mine { background: #fef3c7; font-weight: 600; }
+.hen-place { width: 1.3em; text-align: right; color: #6b7280; font-variant-numeric: tabular-nums; }
+.hen-face { width: 26px; flex-shrink: 0; }
+.hen-carton-done { color: #b45309; }
+.hen-gold {
+  display: inline-block;
+  width: 9px;
+  height: 12px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: linear-gradient(135deg, #fff3b0, #f5b301 60%);
+  box-shadow: 0 0 0 1px #d99a00;
+}
+</style>

@@ -77,7 +77,7 @@
 
           <section class="mb-5">
             <h3>1. Information We Collect and Why</h3>
-            <p>We only collect information needed to run the directory, classifieds and messaging features. Each category below lists exactly what we use it for.</p>
+            <p>We only collect information needed to run the directory, classifieds, messaging and pet hen features. Each category below lists exactly what we use it for.</p>
 
             <h5 class="mt-4">Information from Facebook Login</h5>
             <p>When you sign in with Facebook, we receive your <strong>name</strong>, <strong>profile picture</strong>, <strong>email address</strong> and a <strong>Facebook-issued user ID</strong>. We do not request your friends list, posts, pages, groups or any other Facebook data. We use this information to:</p>
@@ -95,6 +95,7 @@
               <li><strong>Classified ads</strong> — title, description, category, location, price and photo. Used to display your ad publicly and for admin review before it goes live.</li>
               <li><strong>Messages</strong> — the content of inquiries and conversations you send through the Site. Used to deliver your message to the recipient and to show your conversation history. Site administrators can view support conversations you start with us and messages that a participant reports for review, for the purpose of moderation and safety.</li>
               <li><strong>Alternate notification email</strong> — if your Facebook account has no email (or you prefer another one), you may add a notification email. It is used only to send you the service emails described above.</li>
+              <li><strong>Your pet hen</strong> — if you save your hen to your account, we store her name, breed and age, when you last looked after her, and her eggs with the day each was laid, which is a record of days you visited. Used only to show her to you on any device. If you put her on the monthly leaderboard, which is your choice, anyone can see her name, breed and number of eggs, but not your name. You can take her off at any time.</li>
             </ul>
 
             <h5 class="mt-4">Information collected automatically</h5>
@@ -103,7 +104,7 @@
               <li><strong>Security signals</strong> — we use Firebase App Check with Google reCAPTCHA Enterprise, which evaluates device and browser signals to confirm requests come from the real Site and not bots. Used only for fraud and abuse prevention.</li>
               <li><strong>Push notification token</strong> — if you turn on browser notifications, we store a device token so we can alert you to new messages. Used only for message notifications; you can turn notifications off in your profile or browser settings.</li>
               <li><strong>Account activity</strong> — the time of your last sign-in. Used for account security and to identify inactive accounts.</li>
-              <li><strong>Local browser storage</strong> — the Site stores a cached copy of the public directory in your browser so pages load faster, along with your notification preferences and your pet hen, if you keep one. This stays on your device.</li>
+              <li><strong>Local browser storage</strong> — the Site stores a cached copy of the public directory in your browser so pages load faster, along with your notification preferences and your pet hen, if you keep one. This stays on your device, unless you choose to save your hen to your account.</li>
             </ul>
           </section>
 
@@ -111,7 +112,7 @@
             <h3>2. Who We Share Information With</h3>
             <p>We do not sell or rent personal information. We share it only as follows:</p>
             <ul>
-              <li><strong>Other members and the public</strong> — the listing, classified and profile information described above as public, and your messages with the people you are messaging.</li>
+              <li><strong>Other members and the public</strong> — the listing, classified, profile and leaderboard information described above as public, and your messages with the people you are messaging.</li>
               <li><strong>Service providers</strong> who process data on our behalf to run the Site: Google Firebase / Google Cloud (hosting, database, file storage, sign-in, analytics, push notifications and App Check) and Resend (email delivery). They may only use the data to provide those services to us.</li>
               <li><strong>Legal requirements</strong> — if required by law or to protect the safety of our members or the public.</li>
             </ul>
@@ -122,6 +123,7 @@
             <ul>
               <li>Account information is kept while your account exists and is deleted when you request deletion.</li>
               <li>Expired classified ads and their photos are removed automatically after they expire; unused listing photos are removed automatically.</li>
+              <li>A saved pet hen is kept while your account exists. Past months of the leaderboard are kept, but only the current month is shown. Taking her off removes her from every month.</li>
               <li>Messages are kept so both participants can see their conversation history, until deletion is requested.</li>
             </ul>
           </section>
@@ -136,7 +138,7 @@
             <ul>
               <li>You can edit your directory listing, and renew or remove your classified ads, at any time.</li>
               <li>You can revoke the Site's access to your Facebook account in Facebook under Settings &rarr; Apps and Websites. This stops us from receiving further data from Facebook.</li>
-              <li>To delete your account and the data we hold about you, sign in and <a href="#" @click.prevent="contactSupport">send us a support message</a> requesting deletion. If you can't sign in, email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> from the email address associated with your account; we may ask you to confirm your identity before deleting anything. We will delete your account data, listings, classifieds and messages within 30 days and confirm when it's done.</li>
+              <li>To delete your account and the data we hold about you, sign in and <a href="#" @click.prevent="contactSupport">send us a support message</a> requesting deletion. If you can't sign in, email <a href="mailto:admin@ctchickens.com">admin@ctchickens.com</a> from the email address associated with your account; we may ask you to confirm your identity before deleting anything. We will delete your account data, listings, classifieds, messages and saved pet hen within 30 days and confirm when it's done.</li>
               <li>To stop non-essential emails such as announcements, email us and we will remove you.</li>
             </ul>
           </section>

@@ -9,11 +9,18 @@ import { useRoute } from 'vue-router';
 const BROWSING_PAGES = ['home', 'directory', 'breeder-profile', 'classifieds', 'classified-detail', 'resources'];
 export const isHenPage = (routeName: unknown) => BROWSING_PAGES.includes(String(routeName));
 
-export const HEN_KEY = 'pet-hen'; // in localStorage
+// In localStorage.
+export const HEN_KEY = 'pet-hen';
+export const ACCOUNT_KEY = 'pet-hen-account'; // this browser has shown a member's saved hen
+export const CAME_FOR_HER = 'pet-hen-login'; // in sessionStorage: they logged in from her card
 
 // Whether to hold her place in the top bar, so the links don't shift when she arrives.
 const hasKeptHen = () => {
-  try { return !!JSON.parse(localStorage.getItem(HEN_KEY) ?? '{}')?.hen; } catch { return false; }
+  try {
+    if (localStorage.getItem(ACCOUNT_KEY) !== null) return true;
+    const hen = JSON.parse(localStorage.getItem(HEN_KEY) ?? '{}')?.hen;
+    return !!hen && hen.saved !== true;
+  } catch { return false; }
 };
 
 const whenPageIsReady = (go: () => void) => {

@@ -5,7 +5,7 @@ import HenCard from './HenCard.vue';
 import HenPicture from './HenPicture.vue';
 import { trackEvent } from '../firebase';
 import { randomBreed } from '../henBreeds';
-import { HEN_KEY, isHenPage } from '../composables/useLazyHen';
+import { CAME_FOR_HER, HEN_KEY, isHenPage } from '../composables/useLazyHen';
 import { cluck } from '../composables/useCluck';
 import { prefersStillness, usePetHen } from '../composables/usePetHen';
 
@@ -18,8 +18,8 @@ const COMES_BACK_AFTER = 3 * 60_000;
 const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: when she last walked
 
 const route = useRoute();
-const { hen, shooed, roosting, cardOpen, outdated, refresh, openCard } = usePetHen();
-const onHenPage = computed(() => !outdated.value && isHenPage(route.name));
+const { hen, shooed, roosting, cardOpen, present, lost, onAccount, signedOut, refresh, start, openCard } = usePetHen();
+const onHenPage = computed(() => present.value && isHenPage(route.name));
 
 // Whoever wanders in, until someone keeps her.
 const visitor = ref(randomBreed());
@@ -111,8 +111,8 @@ const lookDown = () => {
   pecking.value = Math.abs(progress - 0.5) < 0.02;
 };
 
-const openFrom = (from: 'walk' | 'top_bar' | 'footer') => {
-  trackEvent('hen_card_opened', { from, kept: hen.value !== null });
+const openFrom = (from: 'walk' | 'top_bar' | 'footer' | 'login') => {
+  trackEvent('hen_card_opened', { from, kept: hen.value !== null, saved: onAccount.value });
   openCard();
 };
 
@@ -203,7 +203,7 @@ const hopDown = async (hurry: boolean) => {
 
 // The name as well: until the first page opens, the path is already "/", so opening the home page
 // wouldn't count as a change.
-watch([() => route.name, () => route.path, outdated], () => {
+watch([() => route.name, () => route.path, present], () => {
   if (!onHenPage.value) {
     endStroll();
     cancelFlight();
@@ -232,6 +232,18 @@ watch(cardOpen, (open) => {
   }
 });
 
+// Back from logging in on her card: pick up where they left off.
+watch([present, signedOut], () => {
+  if (!present.value || signedOut.value) return;
+  try {
+    if (sessionStorage.getItem(CAME_FOR_HER) === null) return;
+    sessionStorage.removeItem(CAME_FOR_HER);
+  } catch { return; }
+  if (onHenPage.value && hen.value) openFrom('login');
+});
+
+const reloadPage = () => window.location.reload();
+
 const onStorage = (e: StorageEvent) => { if (e.key === HEN_KEY) refresh(); };
 
 // Her buttons outside the card, in the places App.vue keeps for them.
@@ -242,6 +254,7 @@ onMounted(() => {
   navSpot.value = document.getElementById('hen-nav');
   footerSpot.value = document.getElementById('hen-footer');
   window.addEventListener('storage', onStorage);
+  start();
   waitToStroll(APPEARS_AFTER);
 });
 
@@ -261,6 +274,15 @@ onUnmounted(() => {
         :aria-label="`Visit ${hen.name}`" :title="`Visit ${hen.name}`" @click="openFrom('top_bar')"
       >
         <HenPicture :breed="hen.breed" :doing="roosting ? 'sleep' : 'idle'" />
+      </button>
+    </Teleport>
+    <!-- She's on their account, but it wouldn't load. Better to say so than to show a different hen. -->
+    <Teleport v-if="navSpot && lost && isHenPage(route.name)" :to="navSpot">
+      <button
+        type="button" class="hen-nav me-2 me-lg-0 ms-lg-2"
+        aria-label="Your hen is out of sight. Reload to look again" title="She's out of sight. Reload to look again" @click="reloadPage"
+      >
+        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
       </button>
     </Teleport>
     <Teleport v-if="footerSpot && !hen && onHenPage" :to="footerSpot">

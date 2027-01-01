@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   ageText, currentCarton, dayOf, inCarton, inGrass, moodOf, newHen, nextTitle, parseSaved, shortWait, titleFor, toSave,
 } from '../usePetHen';
 import { careFor, NEEDS, readyIn, type Hen } from '../../shared-hen';
 import { isHenPage } from '../useLazyHen';
 import { BREED_IDS, breedOf, randomBreed, withArticle } from '../../henBreeds';
+
+vi.mock('../useHenAccount', async () => (await import('../../__tests__/fake-hen-account')).makeFakeAccount());
 
 const HOUR = 60 * 60 * 1000;
 const NOON = new Date(2027, 0, 4, 12).getTime();

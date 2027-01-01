@@ -24,6 +24,9 @@ export interface Hen {
   eggDays: (string | null)[];
   collected: number; // how many eggs are in the carton; the rest are in the grass
   lastEggDay: string | null; // YYYY-MM-DD
+  // In a browser: she's been copied to someone's account. In here and not beside her, so it goes when
+  // she does.
+  saved?: boolean;
 }
 
 export const DEFAULT_NAME = 'Henrietta';
@@ -115,6 +118,7 @@ export const careFor = (hen: Hen, need: Need, moment: Moment): Cares => {
 // About a month with someone is a year for her. She's one when she wanders in.
 const HER_YEAR = 30 * DAY;
 export const bornAt = (adoptedAt: number) => adoptedAt - HER_YEAR;
+export const keptAt = (born: number) => born + HER_YEAR;
 
 export const ageOf = (born: number, now: number) => {
   const months = Math.floor((Math.max(0, now - born) / HER_YEAR) * 12);

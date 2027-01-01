@@ -1,10 +1,13 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { DEFAULT_BREED, type BreedId } from '../henBreeds';
-import { alignDays, arrivingHungry, careFor, cleanName, isContent, needLevel, NEEDS, type Cares, type Hen, type Need } from '../shared-hen';
+import { careCounts, mainHen, type Flock, type FlockHen } from '../shared-flock';
+import { alignDays, arrivingHungry, careFor, cleanName, isContent, keptAt, needLevel, NEEDS, readyIn, type Hen, type Need } from '../shared-hen';
+import { useHenAccount } from './useHenAccount';
 import { HEN_KEY } from './useLazyHen';
 
-// The pet hen lives in this browser only. Nothing about her is sent to Firebase. Her rules are in
-// shared-hen.ts. This is where she's kept, and how she's described.
+// Where the hen is kept, and how she's described. Logged out she lives in this browser, and the rules in
+// shared-hen.ts run here. Saved to an account, the server decides everything (see useHenAccount.ts).
+// Whoever uses this shouldn't have to care which it is.
 
 export const CARTON_SIZE = 12;
 
@@ -84,6 +87,10 @@ export const nextTitle = (eggs: number): string | null => {
 export const currentCarton = (eggs: string[]): string[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
 
+// Equal hens share a place, and the next one skips: 1, 2, 2, 4. The rows are already in order.
+export const placesOf = (rows: { eggs: number; gold: number }[]): number[] =>
+  rows.map(row => rows.findIndex(other => other.eggs === row.eggs && other.gold === row.gold) + 1);
+
 // --- Saving ---
 // The rule: never save over something this code doesn't understand. An old tab can still be open after
 // the site changes, and must not wipe what a newer one saved.
@@ -130,6 +137,7 @@ const readHen = (hen: any, now: number): Hen | null => {
     breed: typeof hen.breed === 'string' ? hen.breed : DEFAULT_BREED,
     collected: counted ? hen.collected : hen.eggs.length,
     lastEggDay,
+    saved: hen.saved === true || undefined,
     eggDays: readEggDays(hen.eggDays, hen.eggs.length, lastEggDay),
   };
 };
@@ -151,11 +159,9 @@ const read = () => {
 };
 
 const saved = parseSaved(read());
-const hen = ref<Hen | null>(saved.hen);
+const browserHen = ref<Hen | null>(saved.hen);
 const shooed = ref(saved.shooed);
 const cardOpen = ref(false);
-// Kept, but staying in. A visiting hen can only be shooed.
-const roosting = computed(() => hen.value !== null && shooed.value);
 // This tab is out of date. She stays away, untouched, until the page is reloaded.
 const outdated = ref(saved.newer);
 let extra = saved.extra;
@@ -171,7 +177,7 @@ const save = () => {
   try {
     // Keep a copy, in case she can be rescued.
     if (found.damaged) localStorage.setItem(`${HEN_KEY}-damaged`, latest!);
-    localStorage.setItem(HEN_KEY, toSave({ hen: hen.value, shooed: shooed.value, extra }));
+    localStorage.setItem(HEN_KEY, toSave({ hen: browserHen.value, shooed: shooed.value, extra }));
     saveFailed = false;
   } catch {
     saveFailed = true; // storage is off or full: she lasts until the page closes
@@ -188,9 +194,95 @@ const refresh = () => {
     outdated.value = true;
     return;
   }
-  hen.value = found.hen;
+  browserHen.value = found.hen;
   shooed.value = found.shooed;
   extra = found.extra;
+};
+
+// --- Which hen ---
+const account = useHenAccount();
+const { status, flock } = account;
+
+// A saved hen and her flock's eggs, in the shape the browser keeps its own hen.
+const picked = ref(0); // eggs picked up that the server hasn't confirmed yet
+watch(status, () => { picked.value = 0; });
+const view = (from: Flock, [id, saved]: [string, FlockHen]): Hen => ({
+  id,
+  adoptedAt: keptAt(saved.bornAt),
+  name: saved.name,
+  breed: saved.breed,
+  caredAt: saved.caredAt,
+  eggs: from.eggs.map(egg => egg.color),
+  eggDays: from.eggs.map(egg => egg.day),
+  collected: Math.min(from.eggs.length, Math.max(from.collected, picked.value)),
+  lastEggDay: from.lastEggDay,
+});
+
+const onAccount = computed(() => status.value === 'ready' && flock.value !== null);
+const hen = computed<Hen | null>(() => {
+  if (status.value === 'waiting' || status.value === 'lost') return null;
+  const saved = flock.value && mainHen(flock.value);
+  if (flock.value && saved) return view(flock.value, saved);
+  // If she's been saved, she's on someone's account, and it isn't this one.
+  return browserHen.value?.saved ? null : browserHen.value;
+});
+
+// Whether it's known which hen to show. Until then, show none.
+const present = computed(() => !outdated.value && (status.value === 'signed-out' || status.value === 'ready'));
+const lost = computed(() => !outdated.value && status.value === 'lost' && account.remembered.value);
+// Kept, but staying in. A visiting hen can only be shooed.
+const roosting = computed(() => hen.value !== null && shooed.value);
+
+const signedOut = computed(() => status.value === 'signed-out');
+const canSave = computed(() => status.value === 'ready' && !flock.value && hen.value !== null);
+// "Dolly is on your account", for whoever logs out after saving her.
+const waitingAtHome = computed(() => (signedOut.value && browserHen.value?.saved ? browserHen.value.name : null));
+// A different hen in this browser, who can't be seen while the account's is out.
+const leftBehind = computed(() => (onAccount.value && browserHen.value && !browserHen.value.saved ? browserHen.value : null));
+
+// The time by whoever decides.
+export const timeNow = () => (onAccount.value ? account.serverNow() : Date.now());
+
+export interface CareResult {
+  egg: string | null;
+  refused: 'too_soon' | 'failed' | null;
+  // For a saved hen: what the server made of it. Until then the rest is a good guess.
+  later?: Promise<CareResult>;
+}
+const asking = new Set<Need>();
+
+const careOnAccount = (from: Flock, id: string, need: Need): CareResult => {
+  const now = timeNow();
+  const fine: CareResult = { egg: null, refused: null };
+  if (readyIn(from.hens[id]!, need, now) > 0) return { egg: null, refused: 'too_soon' };
+  // Petting is unlimited, and mostly just for show.
+  if (!careCounts(from, id, need, now)) return fine;
+  if (asking.has(need)) return need === 'love' ? fine : { egg: null, refused: 'too_soon' };
+  asking.add(need);
+  const later = account.send({ action: 'care', hen: id, need }).then((answer): CareResult => {
+    asking.delete(need);
+    if (!answer) return { egg: null, refused: 'failed' };
+    const laid = answer.events.find(event => event.type === 'laid');
+    return { egg: laid?.color ?? null, refused: answer.refused === 'no_hen' ? 'failed' : answer.refused };
+  });
+  return { ...fine, later };
+};
+
+const saveToAccount = async (): Promise<'saved' | 'other' | 'failed'> => {
+  const mine = browserHen.value;
+  if (!mine || !canSave.value) return 'failed';
+  const { id, name, breed, adoptedAt, eggs, eggDays, collected } = mine;
+  const answer = await account.send({ action: 'save', hen: { id, name, breed, adoptedAt, eggs, eggDays, collected } });
+  const saved = answer?.flock && mainHen(answer.flock);
+  if (!saved) return 'failed';
+  // Another device may have gotten there first with a different hen.
+  if (saved[1].browserId !== id) return 'other';
+  refresh();
+  if (browserHen.value?.id === id) {
+    browserHen.value = { ...browserHen.value, saved: true };
+    save();
+  }
+  return 'saved';
 };
 
 export const prefersStillness = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -198,39 +290,61 @@ export const prefersStillness = () => window.matchMedia?.('(prefers-reduced-moti
 export function usePetHen() {
   return {
     hen,
+    flock,
     shooed,
     roosting,
     cardOpen,
-    outdated,
+    present,
+    lost,
+    signedOut,
+    onAccount,
+    canSave,
+    waitingAtHome,
+    leftBehind,
     refresh,
+    start: account.start,
+    saveToAccount,
     openCard() {
       refresh();
+      account.reload(); // she may have been looked after on another device
       cardOpen.value = true;
     },
-    adopt(name: string, breed: BreedId) {
-      hen.value = newHen(name, breed);
+    adopt(name: string, breed: BreedId): Promise<unknown> | null {
+      browserHen.value = newHen(name, breed);
       shooed.value = false;
       save();
+      // In the browser first, so if saving fails she's still there, with the button to try again.
+      return canSave.value ? saveToAccount() : null;
     },
-    care(need: Need): Cares | null {
+    care(need: Need): CareResult | null {
+      const saved = flock.value && mainHen(flock.value);
+      if (onAccount.value && flock.value && saved) return careOnAccount(flock.value, saved[0], need);
       refresh();
       if (!hen.value) return null;
       const now = Date.now();
-      const result = careFor(hen.value, need, { now, day: dayOf(now), random: Math.random });
-      if (result.refused) return result;
-      hen.value = result.hen;
-      save();
-      return result;
+      const { hen: cared, egg, refused } = careFor(hen.value, need, { now, day: dayOf(now), random: Math.random });
+      if (!refused) {
+        browserHen.value = cared;
+        save();
+      }
+      return { egg, refused };
     },
     // Picks up the oldest egg in the grass.
     collect(): string | null {
-      refresh();
+      if (!onAccount.value) refresh();
       const egg = hen.value && inGrass(hen.value)[0];
       if (!hen.value || !egg) return null;
-      hen.value = { ...hen.value, collected: hen.value.collected + 1 };
-      save();
+      const collected = hen.value.collected + 1;
+      if (onAccount.value) {
+        picked.value = collected;
+        account.send({ action: 'collect', collected }).then(answer => { if (!answer) picked.value = 0; });
+      } else {
+        browserHen.value = { ...hen.value, collected };
+        save();
+      }
       return egg;
     },
+    setBoard: (on: boolean) => account.send({ action: on ? 'joinBoard' : 'leaveBoard' }),
     setShooed(value: boolean) {
       refresh();
       shooed.value = value;
