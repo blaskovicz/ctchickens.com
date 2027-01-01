@@ -167,16 +167,16 @@ describe('PetHen', () => {
     expect(doing()).not.toBe('hen-idle');
   });
 
-  it('explains itself when a kept hen is told to stop wandering', async () => {
+  it('explains itself when a kept hen is sent to roost', async () => {
     const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: ['cream'], lastEggDay: null };
     localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed: false }));
     await visit('/');
     const { usePetHen } = await import('../../composables/usePetHen');
     usePetHen().openCard();
     await flushPromises();
-    await button('Stop her wandering').trigger('click');
-    expect(wrapper.find('.hen-news').text()).toBe("No more walks. She'll be at the top of the page.");
-    expect(button('Let her wander')).toBeTruthy();
+    await button('Time to roost for the night').trigger('click');
+    expect(wrapper.find('.hen-news').text()).toBe("She's on the roost until you let her out. Visit her at the top of the page.");
+    expect(button('Time to free range')).toBeTruthy();
     await wrapper.find('.hen-close').trigger('click');
     await wait(60_000);
     expect(walking()).toBe(false);
@@ -191,7 +191,7 @@ describe('PetHen', () => {
     const { usePetHen } = await import('../../composables/usePetHen');
     usePetHen().openCard();
     await flushPromises();
-    await button('Let her wander').trigger('click');
+    await button('Time to free range').trigger('click');
     await wrapper.find('.hen-close').trigger('click');
     await wait(20_500);
     expect(walking()).toBe(true);

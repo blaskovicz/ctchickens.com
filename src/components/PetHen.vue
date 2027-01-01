@@ -233,13 +233,13 @@ const toggleWandering = () => {
   if (!shooed.value) {
     setShooed(true);
     trackEvent('hen_shooed');
-    news.value = "No more walks. She'll be at the top of the page.";
+    news.value = "She's on the roost until you let her out. Visit her at the top of the page.";
     return;
   }
   setShooed(false);
   // She may have had this visit's walk already.
   try { sessionStorage.removeItem(STROLLED_KEY); } catch { /* nothing saved to clear */ }
-  news.value = "She'll be by soon after you close this.";
+  news.value = "Out she goes! She'll be by soon after you close this.";
 };
 
 watch(cardOpen, async (open) => {
@@ -378,12 +378,10 @@ onUnmounted(() => {
             </span>
           </div>
 
-          <div class="d-flex justify-content-between align-items-center mt-2 small">
-            <span class="text-muted">{{ cartonLabel }}</span>
-            <button type="button" class="btn btn-link btn-sm p-0" @click="toggleWandering">
-              {{ shooed ? 'Let her wander' : 'Stop her wandering' }}
-            </button>
-          </div>
+          <p class="small text-muted mt-2 mb-2">{{ cartonLabel }}</p>
+          <button type="button" class="btn btn-sm btn-outline-secondary w-100" @click="toggleWandering">
+            <i class="bi me-1" :class="shooed ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>{{ shooed ? 'Time to free range' : 'Time to roost for the night' }}
+          </button>
         </div>
       </section>
     </Transition>
