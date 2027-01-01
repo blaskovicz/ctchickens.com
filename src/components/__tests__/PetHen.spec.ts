@@ -147,6 +147,22 @@ describe('PetHen', () => {
     expect(doing()).not.toBe('hen-idle');
   });
 
+  it('explains itself when a kept hen is told to stop wandering', async () => {
+    const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: ['cream'], lastEggDay: null };
+    localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed: false }));
+    await visit('/');
+    const { usePetHen } = await import('../../composables/usePetHen');
+    usePetHen().openCard();
+    await flushPromises();
+    await button('Stop her wandering').trigger('click');
+    expect(wrapper.find('.hen-news').text()).toBe("No more walks. She'll be at the top of the page.");
+    expect(button('Let her wander')).toBeTruthy();
+    await wrapper.find('.hen-close').trigger('click');
+    await wait(60_000);
+    expect(walking()).toBe(false);
+    expect(JSON.parse(localStorage.getItem('pet-hen')!)).toMatchObject({ hen: { name: 'Dolly', eggs: ['cream'] }, shooed: true });
+  });
+
   it('walks again when asked to, even if she already has this visit', async () => {
     const hen = { name: 'Dolly', breed: 'silkie', caredAt: { food: 0, water: 0, love: 0 }, eggs: [], lastEggDay: null };
     localStorage.setItem('pet-hen', JSON.stringify({ hen, shooed: true }));

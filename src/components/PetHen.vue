@@ -162,7 +162,7 @@ const standAround = () => {
 const keepHer = () => {
   adopt(nameInput.value, visitor.value);
   trackEvent('hen_adopted', { breed: visitor.value });
-  news.value = '';
+  news.value = `${hen.value?.name} lives at the top of the page now. She could eat.`;
   now.value = Date.now();
   doSomething('flap');
   // The button that had focus is gone now.
@@ -190,7 +190,13 @@ const shoo = () => {
   trackEvent('hen_shooed');
 };
 
-const letHerWander = () => {
+const toggleWandering = () => {
+  if (!shooed.value) {
+    setShooed(true);
+    trackEvent('hen_shooed');
+    news.value = "No more walks. She'll be at the top of the page.";
+    return;
+  }
   setShooed(false);
   // She may have had this visit's walk already.
   try { sessionStorage.removeItem(STROLLED_KEY); } catch { /* nothing saved to clear */ }
@@ -313,8 +319,9 @@ onUnmounted(() => {
 
           <div class="d-flex justify-content-between align-items-center mt-2 small">
             <span class="text-muted">{{ cartonLabel }}</span>
-            <button v-if="shooed" type="button" class="btn btn-link btn-sm p-0" @click="letHerWander">Let her wander</button>
-            <button v-else type="button" class="btn btn-link btn-sm p-0" @click="shoo">Stop her wandering</button>
+            <button type="button" class="btn btn-link btn-sm p-0" @click="toggleWandering">
+              {{ shooed ? 'Let her wander' : 'Stop her wandering' }}
+            </button>
           </div>
         </div>
       </section>

@@ -10,6 +10,7 @@
   import ClaimBanner from './components/ClaimBanner.vue';
   import InquiryModal from './components/InquiryModal.vue';
   import PetHen from './components/PetHen.vue';
+  import HenPicture from './components/HenPicture.vue';
   import { isHenPage, usePetHen } from './composables/usePetHen';
   import { db, messaging } from './firebase';
   import { collection, query, where } from 'firebase/firestore';
@@ -163,6 +164,17 @@
           <span class="d-inline d-sm-none">CT Chickens</span>
           <span class="d-none d-sm-inline">Connecticut Backyard Chickens</span>
         </router-link>
+        <!-- On phones she sits beside the menu button, on wider screens at the far end. -->
+        <button
+          v-if="hen && isHenPage(route.name)"
+          type="button"
+          class="hen-nav ms-auto me-2 me-lg-0 ms-lg-3 order-lg-last"
+          :aria-label="`Visit ${hen.name}`"
+          :title="`Visit ${hen.name}`"
+          @click="openHen"
+        >
+          <HenPicture :breed="hen.breed" />
+        </button>
         <button class="navbar-toggler" type="button" @click="mobileNavOpen = true" aria-label="Open navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
@@ -345,9 +357,9 @@
               Owned and Operated by Zachary Joseph Auclair | 
               <router-link to="/legal" class="text-light ms-1" style="text-decoration: underline;">Site Terms Agreement</router-link>
             </small>
-            <div v-if="isHenPage(route.name)" class="mt-2">
+            <div v-if="!hen && isHenPage(route.name)" class="mt-2">
               <button type="button" class="btn btn-link btn-sm text-light p-0" @click="openHen">
-                {{ hen ? `Visit ${hen.name}` : 'Meet the hen' }}
+                Meet the hen
               </button>
             </div>
             <div class="mt-2" v-if="gitCommitHash">
@@ -385,6 +397,21 @@
   .navbar { padding: 1rem 0; }
   .navbar-brand { font-size: 1.5rem; color: var(--primary-color) !important; }
   
+  .hen-nav {
+    width: 42px;
+    height: 42px;
+    padding: 5px;
+    border: 1px solid #dee2e6;
+    border-radius: 50%;
+    background: #dbeafe;
+  }
+  .hen-nav:hover { border-color: var(--primary-color); }
+  /* On the narrowest phones, leave room for the menu button. */
+  @media (max-width: 359.98px) {
+    .hen-nav { width: 34px; height: 34px; padding: 3px; margin-right: 4px !important; }
+    .navbar-brand { margin-right: 0.5rem; }
+  }
+
   .hero-section {
     background-image: url('/ct_backyard_chickens_2025.jpg');
     background-size: cover;
