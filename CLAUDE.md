@@ -136,6 +136,10 @@ All functions run in `us-east1`. Email is sent via **Resend** (`RESEND_API_KEY` 
 
 **Titles:** every route has a `meta.title`. Pages that show one item use `usePageTitle` to show its name.
 
+### Pet Hen (`src/composables/usePetHen.ts`, `src/components/PetHen.vue`)
+
+A hen walks along the bottom of the browsing pages once per visit. Tap her to name, feed, water and pet her; she lays up to one egg a day. She lives in `localStorage` (`pet-hen`) only, so each device has its own hen. Her pages are listed in `BROWSING_PAGES`: keep her off the inbox, forms, the flyer and admin. The footer link opens her card too.
+
 ### Key Types (`src/types.ts`)
 
 **`Breeder`** — flattened store-side type used in `breeders[]` state. Fields of note:

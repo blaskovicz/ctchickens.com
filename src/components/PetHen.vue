@@ -1,0 +1,406 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import HenPicture from './HenPicture.vue';
+import { trackEvent } from '../firebase';
+import { cluck } from '../composables/useCluck';
+import {
+  CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
+  currentCarton, isHenPage, moodOf, needLevel, titleFor, usePetHen,
+  type Need,
+} from '../composables/usePetHen';
+
+const APPEARS_AFTER = 20_000;
+const TRY_AGAIN_AFTER = 5_000;
+const STROLLED_KEY = 'pet-hen-strolled'; // in sessionStorage: one stroll per visit
+
+const route = useRoute();
+const { hen, shooed, cardOpen, refresh, openCard, adopt, care, setShooed } = usePetHen();
+const onHenPage = computed(() => isHenPage(route.name));
+
+// --- The stroll along the bottom of the page ---
+const strolling = ref(false);
+const leftward = ref(false);
+const pecking = ref(false);
+const startled = ref(false);
+const overControl = ref(false);
+const walker = ref<HTMLElement | null>(null);
+let appearTimer: ReturnType<typeof setTimeout> | undefined;
+let startleTimer: ReturnType<typeof setTimeout> | undefined;
+let lookTimer: ReturnType<typeof setInterval> | undefined;
+
+const hasStrolled = () => {
+  try { return sessionStorage.getItem(STROLLED_KEY) !== null; } catch { return false; }
+};
+const prefersStillness = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+// Not while they're typing, in a dialog, in the menu or in another tab.
+const isBusy = () =>
+  document.hidden
+  || cardOpen.value
+  || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')
+  || document.querySelector('.modal.show, [aria-modal="true"]') !== null;
+
+const waitToStroll = (delay: number) => {
+  clearTimeout(appearTimer);
+  if (strolling.value || shooed.value || !onHenPage.value || hasStrolled() || prefersStillness()) return;
+  appearTimer = setTimeout(() => {
+    if (isBusy()) waitToStroll(TRY_AGAIN_AFTER);
+    else startStroll();
+  }, delay);
+};
+
+const startStroll = () => {
+  try { sessionStorage.setItem(STROLLED_KEY, '1'); } catch { /* she may come round again */ }
+  leftward.value = Math.random() < 0.5;
+  strolling.value = true;
+  lookTimer = setInterval(lookDown, 150);
+};
+
+const endStroll = () => {
+  clearInterval(lookTimer);
+  clearTimeout(startleTimer);
+  strolling.value = pecking.value = startled.value = overControl.value = false;
+};
+
+// Passing over a button or link, she lets taps through to it. Whole cards are links too, but she's
+// small enough next to those that catching a tap doesn't get in the way.
+const CONTROLS = 'a, button, input, select, textarea, label, summary, [role="button"]';
+const SMALL = 90;
+const lookDown = () => {
+  const el = walker.value;
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  const y = box.top + box.height / 2;
+  overControl.value = [0.1, 0.5, 0.9].some(part =>
+    document.elementsFromPoint(box.left + box.width * part, y).some(under => {
+      const control = under.closest(CONTROLS);
+      return control !== null && !el.contains(control) && control.getBoundingClientRect().height < SMALL;
+    })
+  );
+  // She stops for a peck halfway, to match the pause in the stroll animation.
+  const progress = (box.left + box.width / 2) / window.innerWidth;
+  pecking.value = Math.abs(progress - 0.5) < 0.02;
+};
+
+const tapHen = () => {
+  if (startled.value) return;
+  startled.value = true;
+  cluck();
+  trackEvent('hen_tapped');
+  startleTimer = setTimeout(() => {
+    endStroll();
+    openCard();
+  }, 900);
+};
+
+// The name as well: until the first page opens, the path is already "/", so opening the home page
+// wouldn't count as a change.
+watch([() => route.name, () => route.path], () => {
+  if (!onHenPage.value) {
+    endStroll();
+    cardOpen.value = false;
+  }
+  waitToStroll(APPEARS_AFTER);
+});
+
+// --- Her card ---
+const card = ref<HTMLElement | null>(null);
+const nameInput = ref('');
+const news = ref('');
+const reaction = ref<'idle' | 'peck' | 'flap'>('idle');
+const now = ref(Date.now());
+let returnFocusTo: HTMLElement | null = null;
+let reactionTimer: ReturnType<typeof setTimeout> | undefined;
+let clock: ReturnType<typeof setInterval> | undefined;
+
+const CARE: Record<Need, { label: string; action: string; icon: string; thanks: string }> = {
+  food: { label: 'Food', action: 'Feed', icon: 'bi-basket2-fill', thanks: 'Gone in four seconds.' },
+  water: { label: 'Water', action: 'Water', icon: 'bi-droplet-fill', thanks: 'She drank some and spilled the rest.' },
+  love: { label: 'Love', action: 'Pet', icon: 'bi-heart-fill', thanks: 'She closed her eyes. High praise.' },
+};
+
+const carton = computed(() => currentCarton(hen.value?.eggs ?? []));
+const eggCount = computed(() => hen.value?.eggs.length ?? 0);
+const cartonLabel = computed(() => {
+  const full = Math.floor(eggCount.value / CARTON_SIZE);
+  const eggs = `${eggCount.value} egg${eggCount.value === 1 ? '' : 's'}`;
+  return full ? `${eggs}, ${full} full carton${full === 1 ? '' : 's'}` : eggs;
+});
+const percent = (need: Need) => (hen.value ? Math.round(needLevel(hen.value, need, now.value) * 100) : 0);
+
+const react = (to: 'peck' | 'flap') => {
+  reaction.value = to;
+  clearTimeout(reactionTimer);
+  reactionTimer = setTimeout(() => { reaction.value = 'idle'; }, 1400);
+};
+
+const keepHer = () => {
+  adopt(nameInput.value);
+  trackEvent('hen_adopted');
+  news.value = '';
+  now.value = Date.now();
+  react('flap');
+  // The button that had focus is gone now.
+  nextTick(() => card.value?.focus());
+};
+
+const lookAfter = (need: Need) => {
+  const egg = care(need);
+  now.value = Date.now();
+  if (egg) {
+    news.value = egg === 'gold' ? 'She laid a GOLD egg! She seems surprised too.' : `She laid a ${egg} egg!`;
+    trackEvent('hen_egg', { color: egg, total: eggCount.value });
+    cluck();
+    react('flap');
+  } else {
+    news.value = CARE[need].thanks;
+    react(need === 'love' ? 'flap' : 'peck');
+  }
+};
+
+const shoo = () => {
+  setShooed(true);
+  clearTimeout(appearTimer);
+  cardOpen.value = false;
+  trackEvent('hen_shooed');
+};
+
+const letHerWander = () => {
+  setShooed(false);
+  news.value = 'Off she goes. Watch the bottom of the page.';
+};
+
+watch(cardOpen, async (open) => {
+  clearInterval(clock);
+  if (open) {
+    endStroll();
+    news.value = '';
+    now.value = Date.now();
+    clock = setInterval(() => { now.value = Date.now(); }, 60_000);
+    returnFocusTo = document.activeElement as HTMLElement | null;
+    await nextTick();
+    card.value?.focus();
+  } else {
+    returnFocusTo?.focus?.({ preventScroll: true });
+    returnFocusTo = null;
+    waitToStroll(APPEARS_AFTER);
+  }
+});
+
+const onStorage = (e: StorageEvent) => { if (e.key === 'pet-hen') refresh(); };
+
+onMounted(() => {
+  window.addEventListener('storage', onStorage);
+  waitToStroll(APPEARS_AFTER);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('storage', onStorage);
+  endStroll();
+  clearTimeout(appearTimer);
+  clearTimeout(reactionTimer);
+  clearInterval(clock);
+});
+</script>
+
+<template>
+  <div class="d-print-none">
+    <!-- Keyboard and screen reader users have the link in the footer, which doesn't walk away. -->
+    <div v-if="strolling" class="hen-path" aria-hidden="true">
+      <div
+        ref="walker"
+        class="hen-walker"
+        :class="{ leftward, startled, 'over-control': overControl }"
+        @animationend.self="endStroll"
+        @click="tapHen"
+      >
+        <span v-if="startled" class="hen-bubble">BAWK!</span>
+        <div :class="{ 'hen-mirrored': leftward }">
+          <HenPicture :doing="startled ? 'flap' : pecking ? 'peck' : 'walk'" />
+        </div>
+      </div>
+    </div>
+
+    <Transition name="hen-card">
+      <section
+        v-if="cardOpen && onHenPage"
+        ref="card"
+        class="hen-card"
+        role="dialog"
+        :aria-label="hen ? hen.name : 'A hen'"
+        tabindex="-1"
+        @keydown.esc="cardOpen = false"
+      >
+        <button type="button" class="btn-close hen-close" aria-label="Close" @click="cardOpen = false"></button>
+
+        <div class="hen-yard">
+          <div class="hen-portrait"><HenPicture :doing="reaction" /></div>
+        </div>
+
+        <form v-if="!hen" class="p-3" @submit.prevent="keepHer">
+          <h2 class="h5 fw-bold mb-1">A hen has wandered in</h2>
+          <p class="small text-muted mb-3">
+            Look after her and she'll lay you an egg a day. She never gets sick and she doesn't hold grudges. Much.
+          </p>
+          <label for="hen-name" class="form-label small fw-semibold mb-1">What's her name?</label>
+          <input
+            id="hen-name" v-model="nameInput" type="text" class="form-control mb-3"
+            :maxlength="MAX_NAME_LENGTH" :placeholder="DEFAULT_NAME" autocomplete="off"
+          >
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Keep her</button>
+            <button v-if="!shooed" type="button" class="btn btn-outline-secondary" @click="shoo">Shoo</button>
+          </div>
+        </form>
+
+        <div v-else class="p-3">
+          <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
+          <p class="small text-muted mb-2">Your title: {{ titleFor(eggCount) }}</p>
+          <p class="hen-news small mb-3" aria-live="polite">{{ news || moodOf(hen, now) }}</p>
+
+          <div class="hen-needs mb-3">
+            <div v-for="need in NEEDS" :key="need">
+              <div
+                class="hen-meter" role="meter" :aria-label="CARE[need].label"
+                aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent(need)"
+              >
+                <span :class="`hen-meter-${need}`" :style="{ width: `${percent(need)}%` }"></span>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-primary w-100" @click="lookAfter(need)">
+                <i class="bi me-1" :class="CARE[need].icon" aria-hidden="true"></i>{{ CARE[need].action }}
+              </button>
+            </div>
+          </div>
+
+          <div class="hen-carton" role="img" :aria-label="`Egg carton: ${cartonLabel}`">
+            <span v-for="slot in CARTON_SIZE" :key="slot" class="hen-cup">
+              <span v-if="carton[slot - 1]" class="hen-egg" :class="`hen-egg-${carton[slot - 1]}`"></span>
+            </span>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mt-2 small">
+            <span class="text-muted">{{ cartonLabel }}</span>
+            <button v-if="shooed" type="button" class="btn btn-link btn-sm p-0" @click="letHerWander">Let her wander</button>
+            <button v-else type="button" class="btn btn-link btn-sm p-0" @click="shoo">Stop her wandering</button>
+          </div>
+        </div>
+      </section>
+    </Transition>
+  </div>
+</template>
+
+<style scoped>
+/* Under the mobile menu (1040) and dialogs (1055). */
+.hen-path {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 130px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1030;
+}
+.hen-walker {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  width: 60px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: stroll 11s linear forwards;
+}
+.hen-walker.leftward { animation-direction: reverse; }
+.hen-walker:hover, .hen-walker.startled { animation-play-state: paused; }
+.hen-walker.over-control { pointer-events: none; }
+.hen-mirrored { transform: scaleX(-1); }
+
+.hen-bubble {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.1rem 0.5rem;
+  border: 2px solid var(--text-dark);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+@keyframes stroll {
+  0% { transform: translateX(-70px); }
+  42%, 58% { transform: translateX(calc(50vw - 30px)); }
+  100% { transform: translateX(calc(100vw + 10px)); }
+}
+
+.hen-card {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  z-index: 1035;
+}
+.hen-card:focus { outline: none; }
+.hen-close { position: absolute; top: 10px; right: 10px; z-index: 1; }
+
+.hen-yard {
+  display: flex;
+  justify-content: center;
+  padding-top: 26px;
+  background: linear-gradient(#dbeafe 0 80%, #86b05a 80%);
+}
+.hen-portrait { width: 104px; margin-bottom: 6px; }
+
+.hen-news { min-height: 1.5em; font-weight: 600; }
+.hen-needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hen-meter { height: 7px; margin-bottom: 6px; border-radius: 99px; background: #e5e7eb; overflow: hidden; }
+.hen-meter span { display: block; height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+.hen-meter-food { background: #d97706; }
+.hen-meter-water { background: #0284c7; }
+.hen-meter-love { background: #dc2626; }
+
+.hen-carton {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #b9b3a6;
+}
+.hen-cup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #989184;
+}
+.hen-egg {
+  width: 62%;
+  height: 82%;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  box-shadow: inset -3px -4px 5px rgba(0, 0, 0, 0.18);
+  animation: lay 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.hen-egg-brown { background: #d9a273; }
+.hen-egg-blue { background: #a9d3e6; }
+.hen-egg-green { background: #b5cf9f; }
+.hen-egg-gold { background: linear-gradient(135deg, #fff3b0, #f5b301 60%); }
+@keyframes lay { from { transform: translateY(-18px) scale(0.3); } }
+
+.hen-card-enter-active, .hen-card-leave-active { transition: transform 0.25s ease, opacity 0.25s ease; }
+.hen-card-enter-from, .hen-card-leave-to { transform: translateY(24px); opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hen-egg { animation: none; }
+  .hen-card-enter-active, .hen-card-leave-active, .hen-meter span { transition: none; }
+}
+</style>

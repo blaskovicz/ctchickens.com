@@ -4,11 +4,13 @@
   import 'bootstrap/dist/js/bootstrap.bundle.min.js';
   import { useStore } from 'vuex';
   import { onMounted, watch, ref, computed, onUnmounted } from 'vue';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import { BApp, BOrchestrator, BModal, useToast, BBadge } from 'bootstrap-vue-next';
   import AuthButton from './components/AuthButton.vue';
   import ClaimBanner from './components/ClaimBanner.vue';
   import InquiryModal from './components/InquiryModal.vue';
+  import PetHen from './components/PetHen.vue';
+  import { isHenPage, usePetHen } from './composables/usePetHen';
   import { db, messaging } from './firebase';
   import { collection, query, where } from 'firebase/firestore';
   import { listen } from './firestoreReads';
@@ -19,6 +21,8 @@
   const gitCommitHash = import.meta.env.VITE_GIT_COMMIT_HASH || '';
 
   const router = useRouter();
+  const route = useRoute();
+  const { hen, openCard: openHen } = usePetHen();
   const user = computed(() => store.state.user);
   const isLoggedIn = computed(() => store.getters.isLoggedIn);
   const userData = computed(() => store.state.userData);
@@ -317,6 +321,7 @@
     <router-view :key="$route.path" />
 
     <InquiryModal />
+    <PetHen />
 
     <BModal
       v-model="showExternalLinkWarning"
@@ -340,6 +345,11 @@
               Owned and Operated by Zachary Joseph Auclair | 
               <router-link to="/legal" class="text-light ms-1" style="text-decoration: underline;">Site Terms Agreement</router-link>
             </small>
+            <div v-if="isHenPage(route.name)" class="mt-2">
+              <button type="button" class="btn btn-link btn-sm text-light p-0" @click="openHen">
+                {{ hen ? `Visit ${hen.name}` : 'Meet the hen' }}
+              </button>
+            </div>
             <div class="mt-2" v-if="gitCommitHash">
               <a 
                 :href="`https://github.com/blaskovicz/ctchickens.com/commit/${gitCommitHash}`"

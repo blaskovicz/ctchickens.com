@@ -1,0 +1,124 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { createRouter, createMemoryHistory } from 'vue-router';
+
+vi.mock('../../firebase', () => ({ trackEvent: vi.fn() }));
+vi.mock('../../composables/useCluck', () => ({ cluck: vi.fn() }));
+
+const page = { template: '<div/>' };
+let wrapper: VueWrapper;
+
+// Loaded fresh each time, because the hen is read from storage once.
+async function visit(path: string) {
+  vi.resetModules();
+  const { default: PetHen } = await import('../PetHen.vue');
+  const history = createMemoryHistory();
+  history.replace(path);
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/', name: 'home', component: page },
+      { path: '/directory', name: 'directory', component: page },
+      { path: '/inbox', name: 'inbox', component: page },
+    ],
+  });
+  // Like the real site, which mounts before the first page has opened.
+  wrapper = mount(PetHen, { global: { plugins: [router] }, attachTo: document.body });
+  await router.isReady();
+  return router;
+}
+const wait = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); };
+const button = (text: string) => wrapper.findAll('button').find(b => b.text() === text)!;
+const walking = () => wrapper.find('.hen-walker').exists();
+
+describe('PetHen', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+    document.elementsFromPoint = () => [];
+  });
+  afterEach(() => {
+    wrapper.unmount();
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  it('walks by once per visit, after a while', async () => {
+    const router = await visit('/');
+    await wait(19_000);
+    expect(walking()).toBe(false);
+    await wait(1_500);
+    expect(walking()).toBe(true);
+    await wrapper.find('.hen-walker').trigger('animationend');
+    expect(walking()).toBe(false);
+    await router.push('/directory');
+    await wait(60_000);
+    expect(walking()).toBe(false);
+  });
+
+  it('stays out of the inbox, and leaves when you go there', async () => {
+    const router = await visit('/inbox');
+    await wait(60_000);
+    expect(walking()).toBe(false);
+    await router.push('/');
+    await wait(21_000);
+    expect(walking()).toBe(true);
+    await router.push('/inbox');
+    await flushPromises();
+    expect(walking()).toBe(false);
+  });
+
+  it('waits until you finish typing', async () => {
+    await visit('/');
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    await wait(40_000);
+    expect(walking()).toBe(false);
+    field.blur();
+    await wait(5_500);
+    expect(walking()).toBe(true);
+  });
+
+  it('lets taps through while she passes over a button', async () => {
+    await visit('/');
+    const under = document.body.appendChild(document.createElement('button'));
+    await wait(20_500);
+    document.elementsFromPoint = () => [under];
+    await wait(200);
+    expect(wrapper.find('.hen-walker').classes()).toContain('over-control');
+  });
+
+  it('can be tapped, named and looked after until she lays', async () => {
+    await visit('/');
+    await wait(20_500);
+    await wrapper.find('.hen-walker').trigger('click');
+    expect(wrapper.text()).toContain('BAWK!');
+    await wait(1_000);
+    await wrapper.find('#hen-name').setValue('Dolly');
+    await wrapper.find('form').trigger('submit');
+    for (const action of ['Feed', 'Water', 'Pet']) await button(action).trigger('click');
+    expect(wrapper.find('h2').text()).toBe('Dolly');
+    expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
+    expect(wrapper.findAll('.hen-egg')).toHaveLength(1);
+
+    wrapper.unmount();
+    await visit('/');
+    expect(JSON.parse(localStorage.getItem('pet-hen')!).hen).toMatchObject({ name: 'Dolly', eggs: [expect.any(String)] });
+  });
+
+  it('stays away for good once shooed', async () => {
+    await visit('/');
+    await wait(20_500);
+    await wrapper.find('.hen-walker').trigger('click');
+    await wait(1_000);
+    await button('Shoo').trigger('click');
+    expect(wrapper.find('.hen-card').exists()).toBe(false);
+
+    wrapper.unmount();
+    sessionStorage.clear();
+    await visit('/');
+    await wait(60_000);
+    expect(walking()).toBe(false);
+  });
+});

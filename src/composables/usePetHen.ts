@@ -1,0 +1,152 @@
+import { ref } from 'vue';
+
+// The pet hen lives in this browser only. Nothing about her is sent to Firebase.
+
+export type Need = 'food' | 'water' | 'love';
+export type EggColor = 'brown' | 'blue' | 'green' | 'gold';
+
+export interface Hen {
+  name: string;
+  caredAt: Record<Need, number>; // when each need was last topped up, in ms
+  eggs: EggColor[];
+  lastEggDay: string | null;
+}
+
+export const NEEDS: Need[] = ['food', 'water', 'love'];
+export const DEFAULT_NAME = 'Henrietta';
+export const MAX_NAME_LENGTH = 20;
+export const CARTON_SIZE = 12;
+
+// The pages she wanders. Never the inbox, forms, the flyer or admin.
+const BROWSING_PAGES = ['home', 'directory', 'breeder-profile', 'classifieds', 'classified-detail', 'resources'];
+export const isHenPage = (routeName: unknown) => BROWSING_PAGES.includes(String(routeName));
+
+// A full need runs out in a day and a half. Nothing bad happens at zero: she only gets grumpy.
+const RUNS_OUT_AFTER = 36 * 60 * 60 * 1000;
+const CONTENT = 0.6;
+const GRUMPY = 0.2;
+
+export const needLevel = (hen: Hen, need: Need, now = Date.now()) =>
+  Math.min(1, Math.max(0, 1 - (now - hen.caredAt[need]) / RUNS_OUT_AFTER));
+
+// She arrives a little hungry, so the first visit has something to do.
+export const newHen = (name: string, now = Date.now()): Hen => {
+  const arrived = now - RUNS_OUT_AFTER * 0.65;
+  return {
+    name: name.trim().slice(0, MAX_NAME_LENGTH) || DEFAULT_NAME,
+    caredAt: { food: arrived, water: arrived, love: arrived },
+    eggs: [],
+    lastEggDay: null,
+  };
+};
+
+const pickEgg = (roll: number): EggColor =>
+  roll < 0.04 ? 'gold' : roll < 0.22 ? 'green' : roll < 0.4 ? 'blue' : 'brown';
+
+// Tops up one need. Once all three are looked after she lays, at most once a day.
+export const careFor = (hen: Hen, need: Need, now = Date.now(), roll = Math.random()) => {
+  const cared: Hen = { ...hen, caredAt: { ...hen.caredAt, [need]: now } };
+  const today = new Date(now).toDateString();
+  if (cared.lastEggDay === today || NEEDS.some(n => needLevel(cared, n, now) < CONTENT)) {
+    return { hen: cared, egg: null };
+  }
+  const egg = pickEgg(roll);
+  return { hen: { ...cared, eggs: [...cared.eggs, egg], lastEggDay: today }, egg };
+};
+
+const WANTS: Record<Need, [string, string]> = {
+  food: ['could eat.', 'is pecking at your shoelaces.'],
+  water: ['is eyeing the water dish.', 'is standing in her empty water dish.'],
+  love: ['would allow a scratch.', 'is pretending not to know you.'],
+};
+
+// What she's up to, going by whatever she's shortest on.
+export const moodOf = (hen: Hen, now = Date.now()): string => {
+  const need = NEEDS.reduce((a, b) => (needLevel(hen, b, now) < needLevel(hen, a, now) ? b : a));
+  const level = needLevel(hen, need, now);
+  if (level >= CONTENT) return `${hen.name} is very pleased with herself.`;
+  return `${hen.name} ${WANTS[need][level < GRUMPY ? 1 : 0]}`;
+};
+
+const TITLES: [number, string][] = [
+  [100, 'Chicken Tycoon'],
+  [36, 'Coop Commander'],
+  [12, 'Head of the Pecking Order'],
+  [6, 'Half-Dozen Hero'],
+  [1, 'Egg Finder'],
+  [0, 'New Chicken Person'],
+];
+export const titleFor = (eggs: number) => TITLES.find(([least]) => eggs >= least)![1];
+
+// The carton being filled. A full one stays on show until the next egg.
+export const currentCarton = (eggs: EggColor[]): EggColor[] =>
+  eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);
+
+const STORAGE_KEY = 'pet-hen';
+const COLORS: EggColor[] = ['brown', 'blue', 'green', 'gold'];
+
+export const parseSaved = (json: string | null): { hen: Hen | null; shooed: boolean } => {
+  try {
+    const saved = JSON.parse(json ?? '{}');
+    const hen = saved?.hen;
+    const valid = typeof hen?.name === 'string'
+      && NEEDS.every(n => Number.isFinite(hen.caredAt?.[n]))
+      && Array.isArray(hen.eggs) && hen.eggs.every((e: EggColor) => COLORS.includes(e));
+    return { hen: valid ? hen : null, shooed: saved?.shooed === true };
+  } catch {
+    return { hen: null, shooed: false };
+  }
+};
+
+const read = () => {
+  try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+};
+
+const saved = parseSaved(read());
+const hen = ref<Hen | null>(saved.hen);
+const shooed = ref(saved.shooed);
+const cardOpen = ref(false);
+
+const save = () => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ hen: hen.value, shooed: shooed.value }));
+  } catch { /* storage is off or full: she lasts until the page closes */ }
+};
+
+// Another tab may have fed her since.
+const refresh = () => {
+  const latest = read();
+  if (latest === null) return;
+  ({ hen: hen.value, shooed: shooed.value } = parseSaved(latest));
+};
+
+export function usePetHen() {
+  return {
+    hen,
+    shooed,
+    cardOpen,
+    refresh,
+    openCard() {
+      refresh();
+      cardOpen.value = true;
+    },
+    adopt(name: string) {
+      hen.value = newHen(name);
+      shooed.value = false;
+      save();
+    },
+    care(need: Need): EggColor | null {
+      refresh();
+      if (!hen.value) return null;
+      const result = careFor(hen.value, need);
+      hen.value = result.hen;
+      save();
+      return result.egg;
+    },
+    setShooed(value: boolean) {
+      refresh();
+      shooed.value = value;
+      save();
+    },
+  };
+}
