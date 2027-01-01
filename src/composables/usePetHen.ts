@@ -99,6 +99,14 @@ const TITLES: [number, string][] = [
 ];
 export const titleFor = (eggs: number) => TITLES.find(([least]) => eggs >= least)![1];
 
+// "5 more eggs to Half-Dozen Hero", or null at the top.
+export const nextTitle = (eggs: number): string | null => {
+  const next = TITLES.filter(([least]) => least > eggs).pop();
+  if (!next) return null;
+  const more = next[0] - eggs;
+  return `${more} more egg${more === 1 ? '' : 's'} to ${next[1]}`;
+};
+
 // The carton being filled. A full one stays on show until the next egg.
 export const currentCarton = (eggs: EggColor[]): EggColor[] =>
   eggs.slice(Math.max(0, Math.ceil(eggs.length / CARTON_SIZE) - 1) * CARTON_SIZE);

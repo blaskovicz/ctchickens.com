@@ -107,7 +107,8 @@ describe('PetHen', () => {
       expect(wrapper.find('.bowl').exists()).toBe(action !== 'Pet');
     }
     expect(wrapper.find('h2').text()).toBe('Dolly');
-    expect(wrapper.text()).toContain(`${breed} · Your title: Egg Finder`);
+    expect(wrapper.text()).toContain(breed);
+    expect(wrapper.text()).toContain('5 more eggs to Half-Dozen Hero');
     expect(wrapper.find('.hen-news').text()).toMatch(/^She laid a/);
     expect(wrapper.findAll('.hen-egg')).toHaveLength(1);
 

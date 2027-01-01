@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, parseSaved, readyIn, shortWait, titleFor,
+  careFor, currentCarton, isHenPage, moodOf, needLevel, newHen, nextTitle, parseSaved, readyIn, shortWait, titleFor,
   type Hen,
 } from '../usePetHen';
 import { BREED_IDS, breedOf, randomBreed, withArticle, type BreedId, type EggColor } from '../../henBreeds';
@@ -88,6 +88,10 @@ describe('usePetHen', () => {
   it('gives out titles', () => {
     expect([0, 1, 11, 12, 500].map(titleFor)).toEqual([
       'New Chicken Person', 'Egg Finder', 'Half-Dozen Hero', 'Head of the Pecking Order', 'Chicken Tycoon',
+    ]);
+    expect([0, 1, 11, 12, 100].map(nextTitle)).toEqual([
+      '1 more egg to Egg Finder', '5 more eggs to Half-Dozen Hero', '1 more egg to Head of the Pecking Order',
+      '24 more eggs to Coop Commander', null,
     ]);
   });
 

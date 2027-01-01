@@ -7,7 +7,7 @@ import { breedOf, nextBreed, randomBreed, withArticle } from '../henBreeds';
 import { cluck } from '../composables/useCluck';
 import {
   CARTON_SIZE, DEFAULT_NAME, MAX_NAME_LENGTH, NEEDS,
-  currentCarton, isHenPage, moodOf, needLevel, readyIn, shortWait, titleFor, usePetHen,
+  currentCarton, isHenPage, moodOf, needLevel, nextTitle, readyIn, shortWait, titleFor, usePetHen,
   type Need,
 } from '../composables/usePetHen';
 
@@ -302,7 +302,7 @@ onUnmounted(() => {
 
         <div v-else class="p-3">
           <h2 class="h5 fw-bold mb-0 text-break">{{ hen.name }}</h2>
-          <p class="small text-muted mb-2">{{ breed.name }} · Your title: {{ titleFor(eggCount) }}</p>
+          <p class="small text-muted mb-2">{{ breed.name }}</p>
           <p class="hen-news small mb-3" aria-live="polite">{{ news || moodOf(hen, now) }}</p>
 
           <div class="hen-needs mb-3">
@@ -326,6 +326,10 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <p class="small mb-2">
+            <strong>{{ titleFor(eggCount) }}</strong>
+            <span v-if="nextTitle(eggCount)" class="d-block text-muted">{{ nextTitle(eggCount) }}</span>
+          </p>
           <div class="hen-carton" role="img" :aria-label="`Egg carton: ${cartonLabel}`">
             <span v-for="slot in CARTON_SIZE" :key="slot" class="hen-cup">
               <span v-if="carton[slot - 1]" class="hen-egg" :class="`hen-egg-${carton[slot - 1]}`"></span>
