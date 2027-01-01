@@ -5,6 +5,7 @@ import { BModal } from 'bootstrap-vue-next';
 import { collection, limit, orderBy, query } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import HenPicture from './HenPicture.vue';
+import HenTip from './HenTip.vue';
 import { db, functions, trackEvent } from '../firebase';
 import { readOnce } from '../firestoreReads';
 import { connecticutDay, monthOf, type BoardRow } from '../shared-flock';
@@ -123,8 +124,11 @@ onMounted(() => {
 
 <template>
   <div>
-    <h2 class="h5 fw-bold mb-0">{{ monthName }} Egg Leaders</h2>
-    <p class="small text-muted mb-3">A new contest every month. Eggs from before you saved your hen don't count.</p>
+    <div class="d-flex align-items-center">
+      <h2 class="h5 fw-bold mb-0">{{ monthName }} Egg Leaders</h2>
+      <HenTip text="Eggs from before you saved your hen don't count." class="text-muted border-0 py-0 px-2"><i class="bi bi-info-circle" aria-hidden="true"></i></HenTip>
+    </div>
+    <p class="small text-muted mb-3">Everyone starts from zero each month.</p>
 
     <p v-if="reading === 'busy'" class="small text-muted" role="status">Counting eggs...</p>
     <p v-else-if="reading === 'failed'" class="small">The leaderboard wouldn't load. Flip the card and try again.</p>

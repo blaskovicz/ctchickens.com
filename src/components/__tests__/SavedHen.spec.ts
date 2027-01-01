@@ -354,6 +354,7 @@ describe('a saved hen', () => {
       expect(wrapper.text()).toContain("Want Reba on this month's leaderboard?");
       await press('Take a look');
       expect(wrapper.text()).toContain('January Egg Leaders');
+      expect(button("Eggs from before you saved your hen don't count.")).toBeTruthy();
       expect(wrapper.text()).toContain("Nobody's on the board yet");
       await press('Put Reba on the board');
       await wait(500);

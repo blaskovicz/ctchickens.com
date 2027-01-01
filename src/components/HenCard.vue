@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { BTooltip } from 'bootstrap-vue-next';
 import HenBoard from './HenBoard.vue';
 import HenPicture, { type HenAct } from './HenPicture.vue';
+import HenTip from './HenTip.vue';
 import { trackEvent } from '../firebase';
 import { breedOf, nextBreed, withArticle, type BreedId } from '../henBreeds';
 import { ageOf, bornAt, isContent, MAX_NAME_LENGTH, needLevel, NEEDS, readyIn, type Need } from '../shared-hen';
@@ -63,20 +63,6 @@ const standing = computed(() => {
   const laid = flock.value.months[monthOf(day)]?.eggs ?? 0;
   return { on, text: `On the ${month} leaderboard with ${laid || 'no'} egg${laid === 1 ? '' : 's'}${laid ? '' : ' yet'}` };
 });
-// Shown while a mouse is over the trophy, or for a few seconds after a tap. The tooltip's own way of
-// watching for hovers closes it as soon as a finger lifts.
-const standingShown = ref(false);
-let standingTimer: ReturnType<typeof setTimeout> | undefined;
-const hoverStanding = (over: boolean, event: PointerEvent) => {
-  if (event.pointerType !== 'mouse') return;
-  clearTimeout(standingTimer);
-  standingShown.value = over;
-};
-const tapStanding = () => {
-  clearTimeout(standingTimer);
-  standingShown.value = true;
-  standingTimer = setTimeout(() => { standingShown.value = false; }, 4_000);
-};
 const cartonLabel = computed(() => {
   const full = Math.floor(eggCount.value / CARTON_SIZE);
   const eggs = `${eggCount.value} egg${eggCount.value === 1 ? '' : 's'}`;
@@ -376,7 +362,6 @@ onMounted(() => {
 onUnmounted(() => {
   clearTimeout(actTimer);
   clearTimeout(newsTimer);
-  clearTimeout(standingTimer);
   clearInterval(clock);
 });
 
@@ -446,15 +431,9 @@ defineExpose({ root, portrait });
     <div v-else class="p-3">
       <div class="d-flex align-items-start gap-2">
         <h2 class="h5 fw-bold mb-0 text-break flex-grow-1">{{ hen.name }}</h2>
-        <BTooltip v-if="standing" v-model="standingShown" manual noninteractive placement="bottom">
-          <template #target>
-            <button
-              type="button" class="btn btn-sm hen-standing" :class="{ on: standing.on }" :aria-label="standing.text"
-              @pointerenter="hoverStanding(true, $event)" @pointerleave="hoverStanding(false, $event)" @click="tapStanding"
-            ><i class="bi" :class="standing.on ? 'bi-trophy-fill' : 'bi-trophy'" aria-hidden="true"></i></button>
-          </template>
-          {{ standing.text }}
-        </BTooltip>
+        <HenTip v-if="standing" :text="standing.text" class="hen-standing" :class="{ on: standing.on }">
+          <i class="bi" :class="standing.on ? 'bi-trophy-fill' : 'bi-trophy'" aria-hidden="true"></i>
+        </HenTip>
         <button v-if="hen.eggs.length || isAdmin" type="button" class="btn btn-sm hen-flip" aria-label="This month's leaderboard" title="This month's leaderboard" @click="flip">
           <i class="bi bi-egg-fill" aria-hidden="true"></i>
         </button>
@@ -613,8 +592,8 @@ defineExpose({ root, portrait });
 
 .hen-flip { padding: 2px 8px; border-radius: 99px; background: #fef3c7; color: #b45309; }
 .hen-flip:hover { background: #fde68a; }
-.hen-standing { padding: 2px 8px; border-radius: 99px; background: #f3f4f6; color: #6b7280; }
-.hen-standing.on { background: #fef3c7; color: #b45309; }
+:deep(.hen-standing) { padding: 2px 8px; border-radius: 99px; background: #f3f4f6; color: #6b7280; }
+:deep(.hen-standing.on) { background: #fef3c7; color: #b45309; }
 .hen-note { margin-bottom: 1rem; padding: 6px 10px; border-radius: 8px; background: #eff6ff; font-size: 0.85rem; }
 .hen-note .btn { vertical-align: baseline; }
 .hen-card.flipped { animation: turn-over 0.35s ease; }
