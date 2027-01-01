@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mount } from '@vue/test-utils';
 import { httpsCallable } from 'firebase/functions';
 import { doc, getDoc } from 'firebase/firestore';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { functions, db, auth } from '../../firebase';
 import { clearFirestoreEmulator, clearAuthEmulator, createTestUser } from '../test-helpers';
+import router from '../../router';
+import store from '../../store';
+import VerifyEmailView from '../../views/VerifyEmailView.vue';
 
 const HMAC_SECRET = 'local-dev-secret';
 
@@ -16,11 +21,11 @@ let functionsEmulatorAvailable = false;
 try {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'ct-chickens';
   // POST to the actual function — 404 means not deployed, any other status means running
-  const res = await fetch(`http://127.0.0.1:5001/${projectId}/us-central1/setLocalEmail`, {
+  const res = await fetch(`http://127.0.0.1:5001/${projectId}/us-east1/setLocalEmail`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data: {} }),
-    signal: AbortSignal.timeout(2000),
+    signal: AbortSignal.timeout(10000),
   });
   functionsEmulatorAvailable = res.status !== 404;
 } catch {
@@ -181,4 +186,37 @@ describe('verifyLocalEmail callable', () => {
     expect(snap.data()?.localEmail).toBeUndefined();
     expect(snap.data()?.pendingLocalEmail).toBe('different@example.com');
   });
+});
+
+describe('verification email', () => {
+  // The Functions emulator writes emails here instead of sending them.
+  const PREVIEWS = 'email-previews';
+  const previews = () => (existsSync(PREVIEWS) ? readdirSync(PREVIEWS) : []);
+
+  maybeIt('has a link that verifies the address when opened', async () => {
+    await clearFirestoreEmulator();
+    await clearAuthEmulator();
+    const fbEmail = `user-${Date.now()}@example.com`;
+    const user = await createTestUser(fbEmail, 'Test User');
+    await signInWithEmailAndPassword(auth, fbEmail, 'password123');
+
+    const earlier = previews();
+    await httpsCallable(functions, 'setLocalEmail')({ email: 'jo+notify@example.com' });
+    const file = previews().find(name => name.startsWith('jo-notify-example-com') && !earlier.includes(name));
+    const html = readFileSync(`${PREVIEWS}/${file}`, 'utf8');
+    const links = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a')].map(a => a.href);
+    const link = new URL(links.find(href => href.includes('verify-email'))!);
+
+    // Everything private comes after the "#", which browsers never send to a server.
+    expect(link.origin + link.pathname + link.search).toBe('https://ctchickens.com/verify-email');
+
+    await router.push(link.pathname + link.hash);
+    const w = mount(VerifyEmailView, { global: { plugins: [router, store] } });
+    await expect.poll(() => w.text(), { timeout: 10000 }).toContain('Email verified!');
+    expect(router.currentRoute.value.fullPath).toBe('/verify-email');
+
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    expect(snap.data()?.localEmail).toBe('jo+notify@example.com');
+    w.unmount();
+  }, 20000);
 });
