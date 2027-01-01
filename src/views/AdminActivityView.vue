@@ -47,7 +47,9 @@ const show = textFilter('show', '');
 const from = textFilter('from', addDays(today, -30));
 const to = textFilter('to', today);
 const photoOnly = checkFilter('photo');
-const canHavePhoto = computed(() => show.value !== 'payment' && show.value !== 'messages');
+// Messages are counted by day, so they have no photo and don't belong to one person.
+const onlyMessages = computed(() => show.value === 'messages');
+const canHavePhoto = computed(() => show.value !== 'payment' && !onlyMessages.value);
 const onePerPerson = checkFilter('one');
 // Not in the address: Google Analytics records addresses, and this is usually someone's name.
 const search = ref('');
@@ -104,8 +106,7 @@ const shownItems = computed(() => {
 });
 
 const messageDays = computed(() => {
-  // A day's messages have no photo and don't belong to one person.
-  if ((show.value && show.value !== 'messages') || (photoOnly.value && canHavePhoto.value) || onePerPerson.value) return [];
+  if (!onlyMessages.value && (show.value || photoOnly.value || onePerPerson.value)) return [];
   const days = new Map<string, MessageDay>();
   for (const c of activity.value?.conversations ?? []) {
     if (!matches(c.from, c.to)) continue;
@@ -126,7 +127,7 @@ const rows = computed<Row[]>(() => [
 
 const countLabel = computed(() => {
   const n = rows.value.length;
-  return onePerPerson.value ? `${n} ${n === 1 ? 'person' : 'people'}` : `${n} ${n === 1 ? 'result' : 'results'}`;
+  return onePerPerson.value && !onlyMessages.value ? `${n} ${n === 1 ? 'person' : 'people'}` : `${n} ${n === 1 ? 'result' : 'results'}`;
 });
 
 const toggle = (day: string) => {
@@ -172,7 +173,7 @@ const toggle = (day: string) => {
 
       <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
         <BFormCheckbox v-if="canHavePhoto" id="a-photo" v-model="photoOnly">Has a photo</BFormCheckbox>
-        <BFormCheckbox id="a-one" v-model="onePerPerson">One row per person</BFormCheckbox>
+        <BFormCheckbox v-if="!onlyMessages" id="a-one" v-model="onePerPerson">One row per person</BFormCheckbox>
         <BButton v-if="isFiltered" size="sm" variant="link" class="p-0 text-decoration-none" @click="resetFilters">
           <i class="bi bi-x-circle"></i> Reset filters
         </BButton>

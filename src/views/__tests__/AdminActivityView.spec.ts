@@ -176,9 +176,11 @@ describe('AdminActivityView', () => {
     expect(people(w)).toHaveLength(6);
   });
 
-  it("doesn't offer the photo filter for messages and payments, which have none", async () => {
-    const w = await mountView(true, '/admin/activity?show=messages&photo=1');
+  it("doesn't offer or apply filters that would hide every message", async () => {
+    const w = await mountView(true, '/admin/activity?show=messages&photo=1&one=1');
     expect(w.find('#a-photo').exists()).toBe(false);
+    expect(w.find('#a-one').exists()).toBe(false);
+    expect(w.find('[data-test="count"]').text()).toBe('1 result');
     expect(w.find('[data-test="messages"]').exists()).toBe(true);
     await w.find('#a-show').setValue('farm-updated');
     await flushPromises();
