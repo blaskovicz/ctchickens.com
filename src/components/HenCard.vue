@@ -52,15 +52,15 @@ const CARE: Record<Need, { label: string; action: string; icon: string; act: Hen
 const carton = computed(() => (hen.value ? currentCarton(inCarton(hen.value)) : []));
 const grass = computed(() => (hen.value ? inGrass(hen.value) : []));
 const eggCount = computed(() => hen.value?.collected ?? 0);
-// Whether she's on this month's leaderboard. Empty until she's saved, because she can't be.
+// Whether she's on this month's leaderboard, for the trophy that opens it.
 const standing = computed(() => {
-  if (!onAccount.value || !flock.value) return null;
   const day = connecticutDay(now.value);
   const month = dateText(day, { month: 'long' });
-  const { on, hidden } = flock.value.board;
+  // She can't be until she's saved.
+  const { on, hidden } = flock.value?.board ?? { on: false, hidden: false };
   if (hidden && on) return { on: false, text: `Not shown on the ${month} leaderboard` };
   if (!on) return { on, text: `Not on the ${month} leaderboard` };
-  const laid = flock.value.months[monthOf(day)]?.eggs ?? 0;
+  const laid = flock.value?.months[monthOf(day)]?.eggs ?? 0;
   return { on, text: `On the ${month} leaderboard with ${laid || 'no'} egg${laid === 1 ? '' : 's'}${laid ? '' : ' yet'}` };
 });
 const cartonLabel = computed(() => {
@@ -438,12 +438,12 @@ defineExpose({ root, portrait });
     <div v-else class="p-3">
       <div class="d-flex align-items-start gap-2">
         <h2 class="h5 fw-bold mb-0 text-break flex-grow-1">{{ hen.name }}</h2>
-        <HenTip v-if="standing" :text="standing.text" class="hen-standing" :class="{ on: standing.on }">
+        <HenTip
+          v-if="hen.eggs.length || standing.on || isAdmin" :text="standing.text" hover-only
+          :aria-label="`${standing.text}. Open the leaderboard`" class="hen-standing" :class="{ on: standing.on }" @click="flip"
+        >
           <i class="bi" :class="standing.on ? 'bi-trophy-fill' : 'bi-trophy'" aria-hidden="true"></i>
         </HenTip>
-        <button v-if="hen.eggs.length || isAdmin" type="button" class="btn btn-sm hen-flip" aria-label="This month's leaderboard" title="This month's leaderboard" @click="flip">
-          <i class="bi bi-egg-fill" aria-hidden="true"></i>
-        </button>
       </div>
       <p class="small text-muted mb-2">{{ breed.name }} · {{ age }}<i v-if="onAccount" class="bi bi-cloud-check ms-1" role="img" aria-label="Saved to your account" title="Saved to your account"></i></p>
       <!-- Only what someone just did is read aloud, not everything she gets up to. -->
@@ -597,10 +597,10 @@ defineExpose({ root, portrait });
 .hen-portrait { position: relative; cursor: pointer; width: 104px; margin-bottom: 6px; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .hen-portrait.perched { transform: translateY(-18px); }
 
-.hen-flip { padding: 2px 8px; border-radius: 99px; background: #fef3c7; color: #b45309; }
-.hen-flip:hover { background: #fde68a; }
 :deep(.hen-standing) { padding: 2px 8px; border-radius: 99px; background: #f3f4f6; color: #6b7280; }
+:deep(.hen-standing:hover) { background: #e5e7eb; }
 :deep(.hen-standing.on) { background: #fef3c7; color: #b45309; }
+:deep(.hen-standing.on:hover) { background: #fde68a; }
 .hen-note { margin-bottom: 1rem; padding: 6px 10px; border-radius: 8px; background: #eff6ff; font-size: 0.85rem; }
 .hen-note .btn { vertical-align: baseline; }
 .hen-card.flipped { animation: turn-over 0.35s ease; }

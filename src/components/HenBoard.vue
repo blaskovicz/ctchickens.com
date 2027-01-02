@@ -13,7 +13,6 @@ import { CARTON_SIZE, placesOf, placeText, timeNow, usePetHen } from '../composa
 
 // This month's leaderboard, on the back of her card.
 const SHOWN = 10;
-const RANKED_FROM = 3; // fewer hens than this isn't a competition yet
 
 const emit = defineEmits<{ changed: [] }>(); // a button may be gone, so the card takes the focus back
 
@@ -134,12 +133,12 @@ onMounted(() => {
     <p v-else-if="reading === 'failed'" class="small">The leaderboard wouldn't load. Flip the card and try again.</p>
     <p v-else-if="!rows.length" class="small mb-3">Nobody's on the board yet this month.</p>
     <template v-else>
-      <p v-if="rows.length < RANKED_FROM" class="small mb-2">
-        {{ rows.length === 1 ? `${rows[0]!.hens[0]!.name} has the yard to herself this month.` : `Just ${rows[0]!.hens[0]!.name} and ${rows[1]!.hens[0]!.name} so far this month.` }}
+      <p v-if="rows.length === 1" class="small mb-2">
+        {{ rows[0]!.hens[0]!.name }} has the yard to herself this month.
       </p>
       <ol class="hen-rows list-unstyled mb-3">
         <li v-for="(row, i) in rows" :key="row.id" class="hen-row" :class="{ mine: row.id === board?.id }">
-          <span v-if="rows.length >= RANKED_FROM" class="hen-place">{{ placeText(places[i]!) }}</span>
+          <span v-if="rows.length > 1" class="hen-place">{{ placeText(places[i]!) }}</span>
           <span class="hen-face"><HenPicture :breed="row.hens[0]!.breed" /></span>
           <span class="flex-grow-1 text-break">
             {{ person(row) }}

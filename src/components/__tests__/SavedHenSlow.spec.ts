@@ -243,7 +243,7 @@ describe('a saved hen on a bad connection', () => {
     Object.assign(mine(), { eggs: [{ color: 'white', day: null, hen: 'x' }], collected: 1 });
     await visit('ann');
     await openCard();
-    await wrapper.find('.hen-flip').trigger('click');
+    await wrapper.find('.hen-standing').trigger('click');
     cloud.loses = true;
     for (const [pressed, next, yes] of [['Put Reba on the board', 'Take Reba off the board', 'Put her on'], ['Take Reba off the board', 'Put Reba on the board', 'Take her off']] as const) {
       await press(pressed);
@@ -263,7 +263,7 @@ describe('a saved hen on a bad connection', () => {
     Object.assign(mine(), { eggs: [{ color: 'white', day: null, hen: 'x' }], collected: 1 });
     await visit('ann');
     await openCard();
-    await wrapper.find('.hen-flip').trigger('click');
+    await wrapper.find('.hen-standing').trigger('click');
     cloud.callTakes = 60_000;
     await press('Put Reba on the board');
     await confirm('Put her on');

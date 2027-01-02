@@ -2,10 +2,10 @@
 import { onUnmounted, ref } from 'vue';
 import { BTooltip } from 'bootstrap-vue-next';
 
-// A small button that explains itself: while a mouse is over it, or for a few seconds after a tap. The
-// tooltip's own way of watching for hovers closes it as soon as a finger lifts.
+// A small button that explains itself: while a mouse is over it, or for a few seconds after a tap, unless
+// tapping it does something else. The tooltip's own way of watching for hovers closes it as soon as a finger lifts.
 defineOptions({ inheritAttrs: false });
-defineProps<{ text: string }>();
+const props = defineProps<{ text: string; hoverOnly?: boolean }>();
 
 const STAYS = 4_000;
 const shown = ref(false);
@@ -16,6 +16,7 @@ const hover = (over: boolean, event: PointerEvent) => {
   shown.value = over;
 };
 const tap = () => {
+  if (props.hoverOnly) return;
   clearTimeout(timer);
   shown.value = true;
   timer = setTimeout(() => { shown.value = false; }, STAYS);
@@ -27,7 +28,7 @@ onUnmounted(() => clearTimeout(timer));
   <BTooltip v-model="shown" manual noninteractive placement="bottom">
     <template #target>
       <button
-        v-bind="$attrs" type="button" class="btn btn-sm" :aria-label="text"
+        :aria-label="text" v-bind="$attrs" type="button" class="btn btn-sm"
         @pointerenter="hover(true, $event)" @pointerleave="hover(false, $event)" @click="tap"
       ><slot></slot></button>
     </template>
