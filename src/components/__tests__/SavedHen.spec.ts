@@ -67,7 +67,7 @@ const confirm = async (label: string) => {
   await flushPromises();
 };
 const dialog = () => document.querySelector('.modal')?.textContent ?? '';
-const flip = () => press("This month's leaderboard");
+const flip = async () => { await wrapper.find('.hen-standing').trigger('click'); await flushPromises(); };
 
 describe('a saved hen', () => {
   beforeEach(() => {
@@ -380,14 +380,10 @@ describe('a saved hen', () => {
       await confirm('Put her on');
       expect(server.saved!.board.on).toBe(true);
       await press('Back to Reba');
-      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('On the January leaderboard with 1 egg');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('On the January leaderboard with 1 egg. Open the leaderboard');
       // It can't draw itself in here, so go by what the card asks of it.
       const tip = () => wrapper.findComponent({ name: 'BTooltip' });
       const shown = () => tip().props('modelValue');
-      expect(shown()).toBe(false);
-      await wrapper.find('.hen-standing').trigger('click');
-      expect(shown()).toBe(true);
-      await wait(5_000);
       expect(shown()).toBe(false);
       const over = (type: string, pointerType: string) =>
         wrapper.find('.hen-standing').element.dispatchEvent(Object.assign(new Event(type), { pointerType }));
@@ -397,11 +393,6 @@ describe('a saved hen', () => {
       over('pointerleave', 'mouse');
       await flushPromises();
       expect(shown()).toBe(false);
-      // A finger lifting right after a tap mustn't close it.
-      await wrapper.find('.hen-standing').trigger('click');
-      over('pointerleave', 'touch');
-      await flushPromises();
-      expect(shown()).toBe(true);
       await flip();
       await press('Take Reba off the board');
       await confirm('Cancel');
@@ -410,7 +401,7 @@ describe('a saved hen', () => {
       await confirm('Take her off');
       expect(server.saved!.board.on).toBe(false);
       await press('Back to Reba');
-      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not on the January leaderboard');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not on the January leaderboard. Open the leaderboard');
       expect(wrapper.text()).not.toContain("Want Reba on");
     });
 
@@ -438,15 +429,17 @@ describe('a saved hen', () => {
       await openCard();
       await flip();
       const [first, second] = wrapper.findAll('.hen-row');
-      expect(first!.text()).toMatch(/^Ann B\.\s*Dolly, Pearl\s*3/);
-      expect(second!.text()).toMatch(/^A member\s*Mabel\s*1/);
+      expect(wrapper.findAll('.hen-place').map(p => p.text())).toEqual(['1st', '2nd']);
+      expect(first!.text()).toMatch(/^1st\s*Ann B\.\s*Dolly, Pearl\s*3/);
+      expect(second!.text()).toMatch(/^2nd\s*A member\s*Mabel\s*1/);
     });
 
-    it('does not rank one or two hens, and can fail politely', async () => {
+    it('does not rank a hen on her own, and can fail politely', async () => {
       boardRows.rows = [row('Dolly', 1)];
       keep();
       await visit();
       await openCard();
+      expect(wrapper.find('.hen-standing i').classes()).toContain('bi-trophy');
       await flip();
       expect(wrapper.text()).toContain('Dolly has the yard to herself this month.');
       expect(wrapper.find('.hen-place').exists()).toBe(false);
@@ -482,7 +475,7 @@ describe('a saved hen', () => {
       server.logIn(laid({ board: { on: true, id: 'x', owner: 'Zoe Q.', hidden: true, announced: true } }));
       await flushPromises();
       await openCard();
-      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not shown on the January leaderboard');
+      expect(wrapper.find('.hen-standing').attributes('aria-label')).toBe('Not shown on the January leaderboard. Open the leaderboard');
       await flip();
       expect(wrapper.text()).toContain("Reba isn't being shown");
     });
